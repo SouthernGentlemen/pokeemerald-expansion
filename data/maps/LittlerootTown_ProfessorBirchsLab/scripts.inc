@@ -519,7 +519,13 @@ LittlerootTown_ProfessorBirchsLab_EventScript_GivePokedex::
 	setflag FLAG_ADVENTURE_STARTED
 	setvar VAR_OLDALE_TOWN_STATE, 1
 	setvar VAR_LITTLEROOT_RIVAL_STATE, 4
+	goto_if_set FLAG_RECEIVED_RUNNING_SHOES, LittlerootTown_ProfessorBirchsLab_EventScript_AlreadyHasShoes
 	setvar VAR_LITTLEROOT_TOWN_STATE, 3
+	releaseall
+	end
+
+LittlerootTown_ProfessorBirchsLab_EventScript_AlreadyHasShoes::
+	setvar VAR_LITTLEROOT_TOWN_STATE, 4
 	releaseall
 	end
 

@@ -236,6 +236,20 @@ void NewGameInitData(void)
     ClearFollowerNPCData();
 }
 
+// Called on leaving the truck, after the RTC and bag have been initialized.
+void InitLittlerootFastStart(void)
+{
+    InitTimeBasedEvents();
+    FlagSet(FLAG_SET_WALL_CLOCK);
+    FlagSet(FLAG_RECEIVED_RUNNING_SHOES);
+    FlagSet(FLAG_SYS_B_DASH);
+    if (AddBagItem(ITEM_MACH_BIKE, 1))
+    {
+        FlagSet(FLAG_RECEIVED_BIKE);
+        gSaveBlock1Ptr->registeredItem = ITEM_MACH_BIKE;
+    }
+}
+
 static void ResetMiniGamesRecords(void)
 {
     CpuFill16(0, &gSaveBlock2Ptr->berryCrush, sizeof(struct BerryCrush));

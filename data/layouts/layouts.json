@@ -4853,6 +4853,17 @@
       "layout_version": "emerald"
     },
     {
+      "id": "LAYOUT_LITTLEROOT_TOWN_TEST_AREA",
+      "name": "LittlerootTown_TestArea_Layout",
+      "width": 13,
+      "height": 11,
+      "primary_tileset": "gTileset_Building",
+      "secondary_tileset": "gTileset_Lab",
+      "border_filepath": "data/layouts/LittlerootTown_TestArea/border.bin",
+      "blockdata_filepath": "data/layouts/LittlerootTown_TestArea/map.bin",
+      "layout_version": "emerald"
+    },
+    {
       "id": "LAYOUT_PALLET_TOWN_PLAYERS_HOUSE_1F_FRLG",
       "name": "PalletTown_PlayersHouse_1F_Layout",
       "width": 13,
