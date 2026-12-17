@@ -280,38 +280,6 @@ struct PokeblockFeeder
 #include "constants/items.h"
 #define ITEM_FLAGS_COUNT ((ITEMS_COUNT / 8) + ((ITEMS_COUNT % 8) ? 1 : 0))
 
-struct SaveBlock3
-{
-#if OW_USE_FAKE_RTC
-    struct SiiRtcInfo fakeRTC;
-#endif
-#if FNPC_ENABLE_NPC_FOLLOWERS
-    struct NPCFollower NPCfollower;
-#endif
-#if OW_SHOW_ITEM_DESCRIPTIONS == OW_ITEM_DESCRIPTIONS_FIRST_TIME
-    u8 itemFlags[ITEM_FLAGS_COUNT];
-#endif
-#if USE_DEXNAV_SEARCH_LEVELS == TRUE
-    u8 dexNavSearchLevels[NUM_SPECIES];
-#endif
-    u8 dexNavChain;
-#if APRICORN_TREE_COUNT > 0
-    u8 apricornTrees[NUM_APRICORN_TREE_BYTES];
-#endif
-#if OW_ALLOW_SAFARI_SAVING
-    enum SafariEvents activeSafari:8;
-    u8 numSafariBalls;
-    u8 safariZoneCaughtMons;
-    u8 safariZonePkblkUses;
-    u16 safariZoneStepCounter;
-#if !OW_DISABLE_POKEFEEDERS
-    struct PokeblockFeeder pokeblockFeeders[NUM_POKEBLOCK_FEEDERS];
-#endif // !OW_DISABLE_POKEFEEDERS
-#endif // OW_ALLOW_SAFARI_SAVING
-}; /* max size 1624 bytes */
-
-extern struct SaveBlock3 *gSaveBlock3Ptr;
-
 struct Pokedex
 {
     /*0x00*/ u8 order;
@@ -699,6 +667,48 @@ struct SecretBase
 #include "global.berry.h"
 #include "global.tv.h"
 #include "pokemon.h"
+
+struct SaveBlock3
+{
+#if OW_USE_FAKE_RTC
+    struct SiiRtcInfo fakeRTC;
+#endif
+#if FNPC_ENABLE_NPC_FOLLOWERS
+    struct NPCFollower NPCfollower;
+#endif
+#if OW_SHOW_ITEM_DESCRIPTIONS == OW_ITEM_DESCRIPTIONS_FIRST_TIME
+    u8 itemFlags[ITEM_FLAGS_COUNT];
+#endif
+#if USE_DEXNAV_SEARCH_LEVELS == TRUE
+    u8 dexNavSearchLevels[NUM_SPECIES];
+#endif
+    u8 dexNavChain;
+#if APRICORN_TREE_COUNT > 0
+    u8 apricornTrees[NUM_APRICORN_TREE_BYTES];
+#endif
+#if OW_ALLOW_SAFARI_SAVING
+    enum SafariEvents activeSafari:8;
+    u8 numSafariBalls;
+    u8 safariZoneCaughtMons;
+    u8 safariZonePkblkUses;
+    u16 safariZoneStepCounter;
+#if !OW_DISABLE_POKEFEEDERS
+    struct PokeblockFeeder pokeblockFeeders[NUM_POKEBLOCK_FEEDERS];
+#endif // !OW_DISABLE_POKEFEEDERS
+#endif // OW_ALLOW_SAFARI_SAVING
+    // Test room data is separate from the story gender and ordinary PC boxes.
+    u8 alternateTrainerLook;
+    u16 trainerLook; // Overworld graphics ID + 1, or zero for the original player pair.
+    u32 testPCSignature;
+    struct BoxPokemon testPC[PARTY_SIZE];
+}; /* max size 1624 bytes */
+
+extern struct SaveBlock3 *gSaveBlock3Ptr;
+
+static inline enum Gender GetPlayerAppearance(void)
+{
+    return gSaveBlock2Ptr->playerGender ^ (gSaveBlock3Ptr->alternateTrainerLook == 1);
+}
 
 struct WarpData
 {

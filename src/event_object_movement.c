@@ -3075,7 +3075,7 @@ static void SetPlayerAvatarObjectEventIdAndObjectId(u8 objectEventId, u8 spriteI
 {
     gPlayerAvatar.objectEventId = objectEventId;
     gPlayerAvatar.spriteId = spriteId;
-    gPlayerAvatar.gender = GetPlayerAvatarGenderByGraphicsId(gObjectEvents[objectEventId].graphicsId);
+    gPlayerAvatar.gender = gSaveBlock3Ptr->trainerLook ? GetPlayerAppearance() : GetPlayerAvatarGenderByGraphicsId(gObjectEvents[objectEventId].graphicsId);
     SetPlayerAvatarExtraStateTransition(gObjectEvents[objectEventId].graphicsId, PLAYER_AVATAR_FLAG_CONTROLLABLE);
 }
 
@@ -6222,6 +6222,10 @@ void SetStepAnimHandleAlternation(struct ObjectEvent *objectEvent, struct Sprite
 
     if (!objectEvent->inanimate)
     {
+        // NPC costumes have walking frames but no player run or spin frames.
+        if (objectEvent->isPlayer && gSaveBlock3Ptr->trainerLook == objectEvent->graphicsId + 1
+            && sprite->anims != sAnimTable_BrendanMayNormal && animNum >= ANIM_RUN_SOUTH && animNum <= ANIM_SPIN_EAST)
+            animNum = ANIM_STD_GO_FAST_SOUTH + (animNum - ANIM_RUN_SOUTH) % 4;
         sprite->animNum = animNum;
         stepTable = GetStepAnimTable(sprite->anims);
         if (stepTable != NULL)

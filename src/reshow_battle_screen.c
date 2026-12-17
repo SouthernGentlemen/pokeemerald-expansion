@@ -1,4 +1,5 @@
 #include "global.h"
+#include "test_area.h"
 #include "reshow_battle_screen.h"
 #include "battle.h"
 #include "palette.h"
@@ -285,7 +286,7 @@ static bool8 LoadBattlerSpriteGfx(enum BattlerId battler)
         }
         else if (HasAnyBattleFlags(BATTLE_TYPE_SAFARI) && position == B_POSITION_PLAYER_LEFT)
         {
-            enum TrainerPicID trainerPicId = GetPlayerTrainerPic(gSaveBlock2Ptr->playerGender, GAME_VERSION);
+            enum TrainerPicID trainerPicId = GetTrainerLookPic(FALSE);
             LoadSpritePaletteWithTag(GetTrainerBackPicPalette(trainerPicId), GetTrainerPicTag(trainerPicId, FALSE));
         }
         else if (HasAnyBattleFlags(BATTLE_TYPE_CATCH_TUTORIAL) && position == B_POSITION_PLAYER_LEFT)
@@ -338,7 +339,7 @@ void CreateBattlerSprite(enum BattlerId battler)
         }
         else if (HasAnyBattleFlags(BATTLE_TYPE_SAFARI) && position == B_POSITION_PLAYER_LEFT)
         {
-            enum TrainerPicID trainerPicId = GetPlayerTrainerPic(gSaveBlock2Ptr->playerGender, GAME_VERSION);
+            enum TrainerPicID trainerPicId = GetTrainerLookPic(FALSE);
             SetMultiuseSpriteTemplateToTrainerBack(trainerPicId, position);
             gBattlerSpriteIds[battler] = CreateSprite(&gMultiuseSpriteTemplate, 0x50,
                                                 (8 - GetTrainerBackPicCoords(trainerPicId)->size) * 4 + 80,

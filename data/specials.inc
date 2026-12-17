@@ -637,3 +637,8 @@ gSpecials::
 	def_special StickerManGetBragFlags
 	def_special CheckAddCoins
 	def_special InitLittlerootFastStart
+	def_special ShowTrainerLookMenu, waitstate=1
+	def_special ShowTestPC, waitstate=1
+	def_special BufferTestPCSlot
+	def_special TransferTestPCMon
+	def_special ShowTestEVEditor, waitstate=1

@@ -1,4 +1,5 @@
 #include "global.h"
+#include "test_area.h"
 #include "main.h"
 #include "bike.h"
 #include "event_data.h"
@@ -1586,6 +1587,8 @@ u16 GetRSAvatarGraphicsIdByGender(enum Gender gender)
 
 u16 GetPlayerAvatarGraphicsIdByStateId(u8 state)
 {
+    if (state == PLAYER_AVATAR_STATE_NORMAL && gSaveBlock3Ptr->trainerLook)
+        return GetTrainerLookGraphics();
     return GetPlayerAvatarGraphicsIdByStateIdAndGender(state, gPlayerAvatar.gender);
 }
 
@@ -1682,6 +1685,8 @@ u16 GetPlayerAvatarGraphicsIdByCurrentState(void)
     u8 i;
     u8 flags = gPlayerAvatar.flags;
 
+    if (flags & PLAYER_AVATAR_FLAG_ON_FOOT)
+        return GetPlayerAvatarGraphicsIdByStateId(PLAYER_AVATAR_STATE_NORMAL);
     for (i = 0; i < ARRAY_COUNT(sPlayerAvatarGfxToStateFlag[0]); i++)
     {
         if (sPlayerAvatarGfxToStateFlag[gPlayerAvatar.gender][i].playerFlag & flags)
@@ -1706,7 +1711,7 @@ void InitPlayerAvatar(s16 x, s16 y, enum Direction direction, enum Gender gender
 
     playerObjEventTemplate.kind = OBJ_KIND_NORMAL;
     playerObjEventTemplate.localId = LOCALID_PLAYER;
-    playerObjEventTemplate.graphicsId = GetPlayerAvatarGraphicsIdByStateIdAndGender(PLAYER_AVATAR_STATE_NORMAL, gender);
+    playerObjEventTemplate.graphicsId = gSaveBlock3Ptr->trainerLook ? GetTrainerLookGraphics() : GetPlayerAvatarGraphicsIdByStateIdAndGender(PLAYER_AVATAR_STATE_NORMAL, gender);
     playerObjEventTemplate.x = x - MAP_OFFSET;
     playerObjEventTemplate.y = y - MAP_OFFSET;
     playerObjEventTemplate.elevation = ELEVATION_TRANSITION;

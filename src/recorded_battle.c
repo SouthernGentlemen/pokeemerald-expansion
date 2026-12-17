@@ -141,7 +141,7 @@ void RecordedBattle_SetTrainerInfo(void)
         // Local battle, just record own info
         sPlayers[0].trainerId = READ_OTID_FROM_SAVE;
 
-        sPlayers[0].gender = gSaveBlock2Ptr->playerGender;
+        sPlayers[0].gender = GetPlayerAppearance();
         sPlayers[0].battler = 0;
         sPlayers[0].language = gGameLanguage;
 
