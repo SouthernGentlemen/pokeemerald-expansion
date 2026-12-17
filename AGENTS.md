@@ -15,6 +15,21 @@ Search for the closest existing feature's symbol with `git grep -n`. Background:
 | Species or trainers | `src/data/pokemon/`; trainer parties in `src/data/*.party`. |
 | Map or event | The map's directory under `data/maps/`; shared layouts in `data/layouts/`, scripts in `data/scripts/`. |
 
+## Content skills
+
+For new content, read the matching skill below. Start with design for an open-ended brief. For a focused edit, go directly to the relevant builder. Combine only the parts a change needs.
+
+| Task | Skill |
+| --- | --- |
+| Plan a playable change or review progression and balance | [emerald-design](skills/emerald-design/SKILL.md) |
+| Build terrain, place objects, or connect locations | [emerald-maps](skills/emerald-maps/SKILL.md) |
+| Write dialogue, quests, triggers, or rewards | [emerald-events](skills/emerald-events/SKILL.md) |
+| Tune encounters, parties, or rematches | [emerald-rosters](skills/emerald-rosters/SKILL.md) |
+| Add species, forms, evolutions, or learnsets | [emerald-species](skills/emerald-species/SKILL.md) |
+| Change moves, abilities, or combat rules | [emerald-battle](skills/emerald-battle/SKILL.md) |
+
+From the repo root, `python3 skills/emerald-design/scripts/inspect_map.py Route102` reports source dependencies and encounter weights without editing files. Substitute a map name or constant.
+
 ## Toolchain
 
 See [INSTALL.md](INSTALL.md). Apple Silicon: [Arm GNU Toolchain 13.3.Rel1](https://armkeil.blob.core.windows.net/developer/Files/downloads/gnu/13.3.rel1/binrel/arm-gnu-toolchain-13.3.rel1-darwin-arm64-arm-none-eabi.tar.xz), unpacked under `~/.local/opt/` with its `bin` on `PATH`.
