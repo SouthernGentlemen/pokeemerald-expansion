@@ -178,3 +178,21 @@ Plaza_SaveText:
 Plaza_ErrorText:
 	.string "Check-in Box error. Your backup\n"
 	.string "has been kept. Exit is locked.$"
+
+Plaza_Guide::
+	lockall
+	msgbox Plaza_GuideText, MSGBOX_DEFAULT
+	releaseall
+	end
+
+Plaza_GuideText:
+	.string "BATTLE PLAZA   /   Lv. 100 Singles\n"
+	.string "Check in at the center gate.\p"
+	.string "Your party stays in the Check-in Box.\n"
+	.string "Use the same gate to get it back.\p"
+	.string "North: Held items, Megas and Z.\n"
+	.string "West: Berries, TMs and Stylist.\p"
+	.string "East: Supplies, Natures, EVs and IVs.\n"
+	.string "South: Moves, Teams and Abilities.\p"
+	.string "Challenge a trainer in Shared world.\n"
+	.string "Ban one, then pick three. Lead first!$"

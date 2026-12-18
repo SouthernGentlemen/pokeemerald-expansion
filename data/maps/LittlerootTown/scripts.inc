@@ -918,7 +918,7 @@ LittlerootTown_Text_GoodLuckCatchingPokemon:
 	.string "Good luck!$"
 
 LittlerootTown_Text_TestArea:
-	.string "Visit the BATTLE PLAZA?$"
+	.string "Visit the BATTLE PLAZA?\nCheck in at the center gate.$"
 
 LittlerootTown_Text_TestAreaLocked:
 	.string "The teleporter is locked.\n"

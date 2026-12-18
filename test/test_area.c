@@ -1,4 +1,6 @@
 #include "global.h"
+#include "load_save.h"
+#include "constants/maps.h"
 #include "event_data.h"
 #include "pokemon_storage_system.h"
 #include "test/test.h"
@@ -266,4 +268,40 @@ TEST("Test area plaza gate and vendors support rentals, editing, saving and reco
     EXPECT(!PlazaActive());
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), SPECIES_MUDKIP);
     FreeAllOverworldWindowBuffers();
+}
+
+TEST("Test area check-in survives reloading the saved party and repairs an interrupted battle")
+{
+    ResetPokemonStorageSystem();
+    memset(&gSaveBlock3Ptr->plaza, 0, sizeof(gSaveBlock3Ptr->plaza));
+    ZeroPlayerPartyMons();
+    struct Pokemon *lead = &gParties[B_TRAINER_PLAYER][0];
+    CreateMonWithIVs(lead, SPECIES_TREECKO, 17, 42, OTID_STRUCT_PRESET(1), 19);
+    CalculatePlayerPartyCount();
+    struct Pokemon original = *lead;
+    struct RentalTeam team = {};
+    PlazaPreset(&team, 2);
+    EXPECT(PlazaCheckIn(&team));
+    gSaveBlock1Ptr->location.mapGroup = MAP_GROUP(MAP_LITTLEROOT_TOWN_TEST_AREA);
+    gSaveBlock1Ptr->location.mapNum = MAP_NUM(MAP_LITTLEROOT_TOWN_TEST_AREA);
+    gSaveBlock1Ptr->pos.y = 12;
+    gSaveBlock3Ptr->plaza.slots[3] = team;
+    SavePlayerParty();
+    ZeroPlayerPartyMons();
+    MoveSaveBlocks_ResetHeap();
+    LoadPlayerParty();
+    PlazaRecover();
+    EXPECT(PlazaActive());
+    EXPECT_EQ(memcmp(&team, &gSaveBlock3Ptr->plaza.slots[3], sizeof(team)), 0);
+    SetBoxMonAt(0, 0, &lead->box);
+    EXPECT(!gPokemonStoragePtr->boxes[0][0].hasSpecies);
+    gPartiesCount[B_TRAINER_PLAYER] = 3;
+    PlazaRecover();
+    EXPECT(!PlazaActive());
+    EXPECT_EQ(memcmp(&original, lead, sizeof(original)), 0);
+    EXPECT(PlazaCheckIn(&team));
+    gSaveBlock1Ptr->pos.y = 19;
+    PlazaRecover();
+    EXPECT(!PlazaActive());
+    EXPECT_EQ(memcmp(&original, lead, sizeof(original)), 0);
 }

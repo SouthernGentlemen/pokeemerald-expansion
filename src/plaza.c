@@ -83,7 +83,7 @@ static bool32 LegalMove(u32 set, enum Move move)
 
 static u32 Counter(u32 item)
 {
-    if (!item || item >= ITEMS_COUNT || GetItemName(item)[0] == EOS)
+    if (!item || item >= ITEMS_COUNT || !gItemsInfo[item].name || GetItemName(item)[0] == CHAR_QUESTION_MARK || item == ITEM_ENIGMA_BERRY_E_READER)
         return 0;
     if (item >= FIRST_BERRY_INDEX && item <= LAST_BERRY_INDEX)
         return 5;
@@ -92,7 +92,9 @@ static u32 Counter(u32 item)
         return 3;
     if (effect == HOLD_EFFECT_Z_CRYSTAL)
         return 4;
-    if (effect == HOLD_EFFECT_NONE)
+    if (effect == HOLD_EFFECT_NONE || effect == HOLD_EFFECT_EXP_SHARE || effect == HOLD_EFFECT_FRIENDSHIP_UP
+     || effect == HOLD_EFFECT_DOUBLE_PRIZE || effect == HOLD_EFFECT_REPEL || effect == HOLD_EFFECT_CAN_ALWAYS_RUN
+     || effect == HOLD_EFFECT_PREVENT_EVOLVE || effect == HOLD_EFFECT_LUCKY_EGG)
         return 0;
     if ((item >= ITEM_NORMAL_GEM && item <= ITEM_FAIRY_GEM)
      || (item >= ITEM_ELECTRIC_SEED && item <= ITEM_GRASSY_SEED)
@@ -222,7 +224,7 @@ void PlazaRecover(void)
 {
     if (!PlazaActive())
         return;
-    if (!InHall() || (gSaveBlock1Ptr->pos.y > 17 && !ScriptContext_IsEnabled()) || !PLAZA.active || COUNT != PARTY_SIZE)
+    if (!InHall() || gSaveBlock1Ptr->pos.y >= 17 || !PLAZA.active || COUNT != PARTY_SIZE)
     {
         PlazaCheckOut();
         return;
@@ -230,7 +232,8 @@ void PlazaRecover(void)
     for (u32 i = 0; i < PARTY_SIZE; i++)
     {
         const struct Rental *r = &PLAZA.current.mons[i];
-        if (r->set >= ARRAY_COUNT(gPlazaSets) || !PARTY[i].box.hasSpecies)
+        if (r->set >= ARRAY_COUNT(gPlazaSets) || !PARTY[i].box.hasSpecies
+         || PARTY[i].box.personality != 0x10203000 + r->set || PARTY[i].level != MAX_LEVEL)
         {
             PlazaCheckOut();
             return;

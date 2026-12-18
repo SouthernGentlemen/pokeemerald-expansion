@@ -1683,7 +1683,22 @@ static void DoCB1_Overworld(u16 newKeys, u16 heldKeys)
 void CB1_Overworld(void)
 {
     if (gMain.callback2 == CB2_Overworld)
+    {
+        // Never inspect a temporary battle lineup or a gate exchange during its fade.
+        if (!ArePlayerFieldControlsLocked() && !ScriptContext_IsEnabled())
+        {
+            PlazaRecover();
+            if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_LITTLEROOT_TOWN_TEST_AREA)
+             && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_LITTLEROOT_TOWN_TEST_AREA)
+             && gSaveBlock1Ptr->pos.y < 17 && !PlazaActive())
+            {
+                SetWarpDestination(MAP_GROUP(MAP_LITTLEROOT_TOWN_TEST_AREA), MAP_NUM(MAP_LITTLEROOT_TOWN_TEST_AREA), WARP_ID_NONE, 15, 19);
+                DoWarp();
+                return;
+            }
+        }
         DoCB1_Overworld(gMain.newKeys, gMain.heldKeys);
+    }
 }
 
 #define TINT_NIGHT Q_8_8(0.456) | Q_8_8(0.456) << 8 | Q_8_8(0.615) << 16
@@ -1851,7 +1866,6 @@ u8 UpdateSpritePaletteWithTime(u8 paletteNum)
 
 static void OverworldBasic(void)
 {
-    PlazaRecover();
     ScriptContext_RunScript();
     RunTasks();
     AnimateSprites();

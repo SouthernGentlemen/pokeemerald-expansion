@@ -98,6 +98,11 @@ static void Page(u8 page)
     if (M.service >= GEAR && M.service <= SUPPLIES)
     {
         M.entries[M.count++] = ITEM_NONE;
+        // These act directly on the rental. Every move already has maximum PP.
+        if (M.service == SUPPLIES)
+            for (u32 i = ITEM_HP_UP; i <= ITEM_ABILITY_PATCH; i++)
+                if (i != ITEM_PP_UP && i != ITEM_PP_MAX)
+                    M.entries[M.count++] = i;
         for (u32 i = 1; i < ITEMS_COUNT; i++)
             if (Counter(i) == M.service && (M.all || Compatible(i)))
                 M.entries[M.count++] = i;
@@ -236,8 +241,8 @@ static void DrawMenu(void)
             {
                 u32 id = M.entries[M.cursor];
                 Print(4, 100, !M.count ? COMPOUND_STRING("No matches") : id && !Compatible(id) ? COMPOUND_STRING("Incompatible") : M.all ? COMPOUND_STRING("All items") : COMPOUND_STRING("Compatible items"));
-                hint = COMPOUND_STRING("A Apply   B Back   SELECT Filter");
-                if (id && JOY_HELD(R_BUTTON))
+                hint = COMPOUND_STRING("A Apply  B Back  R Info  SELECT Filter");
+                if (M.count && id && JOY_HELD(R_BUTTON) && GetItemDescription(id))
                 {
                     FillWindowPixelBuffer(M.window, PIXEL_FILL(1));
                     Print(4, 0, GetItemName(id));
@@ -280,6 +285,35 @@ static void StartName(void)
     }
     name[PLAZA_NAME - 1] = EOS;
     Page(NAMING);
+}
+
+static bool32 UseSupply(u32 item)
+{
+    if (item == ITEM_ABILITY_CAPSULE || item == ITEM_ABILITY_PATCH)
+    {
+        if (MEMBER.ability == 2 && item == ITEM_ABILITY_CAPSULE)
+            return FALSE;
+        u32 slot = item == ITEM_ABILITY_PATCH ? (MEMBER.ability == 2 ? 0 : 2) : 1 - MEMBER.ability;
+        enum Species species = gPlazaSpecies[MEMBER.set];
+        if (!GetSpeciesAbility(species, slot) || GetSpeciesAbility(species, slot) == GetSpeciesAbility(species, MEMBER.ability))
+            return FALSE;
+        MEMBER.ability = slot;
+        return TRUE;
+    }
+    static const u8 statOrder[] = {0, 1, 2, 4, 5, 3};
+    bool32 vitamin = item <= ITEM_CARBOS;
+    u32 index = item - (vitamin ? ITEM_HP_UP : ITEM_HEALTH_FEATHER);
+    if (index >= ARRAY_COUNT(statOrder))
+        return FALSE;
+    u8 *ev = &MEMBER.ev[statOrder[index]];
+    u32 remaining = MAX_TOTAL_EVS;
+    for (u32 j = 0; j < 6; j++)
+        remaining -= MEMBER.ev[j];
+    u32 increase = min(remaining, (u32)(MAX_PER_STAT_EVS - *ev));
+    if (!increase)
+        return FALSE;
+    *ev += min(increase, vitamin ? 10u : 1u);
+    return TRUE;
 }
 
 static void Choose(u8 taskId)
@@ -331,7 +365,16 @@ static void Choose(u8 taskId)
             M.preview = PLAZA.slots[i];
             if (M.service == DELETE_TEAM) { Page(REMOVE); M.count = 1; }
             else if (M.service == RENAME) StartName();
-            else Page(PREVIEW);
+            else
+            {
+                for (u32 j = 0; j < PARTY_SIZE; j++)
+                    if (!PlazaValid(&M.preview.mons[j]))
+                    {
+                        M.message = COMPOUND_STRING("Invalid saved team.");
+                        return;
+                    }
+                Page(PREVIEW);
+            }
         }
         break;
     case NAMING:
@@ -389,6 +432,14 @@ static void Choose(u8 taskId)
         if (M.service == BUILD) MEMBER = gPlazaSets[i];
         else if (M.service == ABILITIES) MEMBER.ability = id;
         else if (M.service == NATURES) MEMBER.nature = i;
+        else if (M.service == SUPPLIES && id >= ITEM_HP_UP && id <= ITEM_ABILITY_PATCH)
+        {
+            if (!UseSupply(id))
+            {
+                M.message = COMPOUND_STRING("No effect on this rental.");
+                break;
+            }
+        }
         else MEMBER.item = id;
         Changed();
         Page(MEMBERS);

@@ -4858,7 +4858,7 @@
       "width": 32,
       "height": 24,
       "primary_tileset": "gTileset_Building",
-      "secondary_tileset": "gTileset_Lab",
+      "secondary_tileset": "gTileset_BattleFactory",
       "border_filepath": "data/layouts/LittlerootTown_TestArea/border.bin",
       "blockdata_filepath": "data/layouts/LittlerootTown_TestArea/map.bin",
       "layout_version": "emerald"

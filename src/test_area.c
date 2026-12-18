@@ -145,9 +145,9 @@ static void Task_TrainerLook(u8 taskId)
     else if (JOY_REPEAT(DPAD_RIGHT | DPAD_DOWN))
         step = 1;
     else if (JOY_REPEAT(L_BUTTON))
-        step = -10;
+        step = -2;
     else if (JOY_REPEAT(R_BUTTON))
-        step = 10;
+        step = 2;
     if (step)
     {
         RemovePreview(task);
