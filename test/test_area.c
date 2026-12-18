@@ -218,6 +218,14 @@ TEST("Test area plaza protects the exact party across all six teams and every pa
             EXPECT(PlazaCheckIn(&team));
             EXPECT_EQ(gPartiesCount[B_TRAINER_PLAYER], PARTY_SIZE);
             EXPECT_EQ(gPokemonStoragePtr->checkIn.count, count);
+            for (u32 j = 0; j < PARTY_SIZE; j++)
+            {
+                struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][j];
+                EXPECT_EQ(GetNature(mon), team.mons[j].nature);
+                EXPECT_EQ(GetMonData(mon, MON_DATA_HIDDEN_NATURE), team.mons[j].nature);
+                EXPECT_EQ(GetMonData(mon, MON_DATA_HELD_ITEM), team.mons[j].item);
+                EXPECT_EQ(GetMonData(mon, MON_DATA_ABILITY_NUM), team.mons[j].ability);
+            }
             EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_LEVEL), 100);
             EXPECT_EQ(CopyMonToPC(&gParties[B_TRAINER_PLAYER][0]), MON_CANT_GIVE);
         }
@@ -288,7 +296,6 @@ TEST("Test area check-in survives reloading the saved party and repairs an inter
     gSaveBlock3Ptr->plaza.slots[3] = team;
     SavePlayerParty();
     ZeroPlayerPartyMons();
-    MoveSaveBlocks_ResetHeap();
     LoadPlayerParty();
     PlazaRecover();
     EXPECT(PlazaActive());

@@ -9,7 +9,7 @@
 #include "battle_z_move.h"
 #include "constants/characters.h"
 
-enum Page { HOME, PRESETS, SLOTS, PREVIEW, MEMBERS, OPTIONS, REPLACE, NAMING, REMOVE };
+enum Page { HOME, PRESETS, SLOTS, PREVIEW, MEMBERS, OPTIONS, REPLACE, NAMING, REMOVE, DEPOSITED };
 enum Service { ENTRY, TERMINAL, GEAR, MEGAS, CRYSTALS, BERRIES, SUPPLIES, TMS, NATURES, TRAINING, MOVES, ABILITIES, SAVE_TEAM, EXIT_GATE, BUILD, RESET, RENAME, DELETE_TEAM, RESET_RENTALS };
 struct PlazaMenu
 {
@@ -36,6 +36,7 @@ static const u8 *const sHome[] = {
     COMPOUND_STRING("Preset teams"), COMPOUND_STRING("My teams"), COMPOUND_STRING("Random team"),
     COMPOUND_STRING("Build team"), COMPOUND_STRING("Save team"), COMPOUND_STRING("Rename"),
     COMPOUND_STRING("Delete team"), COMPOUND_STRING("Reset member"), COMPOUND_STRING("Reset all sets"),
+    COMPOUND_STRING("Check-in Box"),
 };
 static const u8 *const sStats[] = {
     COMPOUND_STRING("HP"), COMPOUND_STRING("Attack"), COMPOUND_STRING("Defense"),
@@ -88,6 +89,8 @@ static void Page(u8 page)
     M.previous = gMain.heldKeys;
     if (page == HOME)
         M.count = M.desk == ENTRY ? 3 : ARRAY_COUNT(sHome);
+    if (page == DEPOSITED)
+        M.count = BOX.count;
     if (page == REPLACE)
         M.count = 4;
     if (page == NAMING)
@@ -150,6 +153,7 @@ static const u8 *Row(u32 i)
     {
     case HOME: return sHome[i];
     case PRESETS: return sNames[i];
+    case DEPOSITED: return GetSpeciesName(GetMonData(&BOX.party[i], MON_DATA_SPECIES));
     case SLOTS: return PLAZA.slots[i].name[0] ? PLAZA.slots[i].name : COMPOUND_STRING("- Empty -");
     case PREVIEW: return GetSpeciesName(gPlazaSpecies[M.preview.mons[i].set]);
     case MEMBERS: return GetSpeciesName(gPlazaSpecies[PLAZA.current.mons[i].set]);
@@ -172,7 +176,8 @@ static const u8 *Row(u32 i)
 static void DrawMenu(void)
 {
     FillWindowPixelBuffer(M.window, PIXEL_FILL(1));
-    Print(3, 0, M.page == PREVIEW ? M.preview.name : sCounters[M.service]);
+    Print(3, 0, M.page == DEPOSITED ? COMPOUND_STRING("Check-in Box") :
+          M.page == PREVIEW ? M.preview.name : sCounters[M.service]);
     const u8 *hint = COMPOUND_STRING("A Choose   B Back   Left/Right Page");
     if (M.page == NAMING)
     {
@@ -183,7 +188,8 @@ static void DrawMenu(void)
             Print(12 + i * 18, 57, letter);
         }
         Print(12 + M.letter * 18, 69, COMPOUND_STRING("-"));
-        hint = COMPOUND_STRING("A Save name   B Cancel");
+        hint = M.service == SAVE_TEAM && PLAZA.slots[M.slot].name[0] ?
+            COMPOUND_STRING("A Overwrite team   B Cancel") : COMPOUND_STRING("A Save name   B Cancel");
     }
     else
     {
@@ -197,6 +203,12 @@ static void DrawMenu(void)
             if (i == M.cursor)
                 Print(2, y, COMPOUND_STRING(">"));
             Print(13, y, Row(i));
+            if (M.page == DEPOSITED)
+            {
+                Number(102, y, BOX.party[i].level);
+                Print(126, y, GetItemName(GetMonData(&BOX.party[i], MON_DATA_HELD_ITEM)));
+                hint = COMPOUND_STRING("Withdraw all at the gate.   B Back");
+            }
             if (M.page == MEMBERS || M.page == PREVIEW)
             {
                 struct Rental *r = M.page == MEMBERS ? &PLAZA.current.mons[i] : &M.preview.mons[i];
@@ -325,7 +337,12 @@ static void Choose(u8 taskId)
     {
     case HOME:
         M.service = M.desk;
-        if (i == 0) Page(PRESETS);
+        if (i == 9)
+        {
+            if (SafeBox()) Page(DEPOSITED);
+            else M.message = COMPOUND_STRING("Check-in Box error.");
+        }
+        else if (i == 0) Page(PRESETS);
         else if (i == 1) Page(SLOTS);
         else if (i == 2)
         {
@@ -348,6 +365,9 @@ static void Choose(u8 taskId)
             }
             else Page(M.service == BUILD || M.service == RESET ? MEMBERS : SLOTS);
         }
+        break;
+    case DEPOSITED:
+        Page(HOME);
         break;
     case PRESETS:
         PlazaPreset(&M.preview, i);

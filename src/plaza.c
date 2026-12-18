@@ -50,8 +50,8 @@ const u16 gPlazaSpecies[] = { RENTALS(SPECIES_ENTRY) };
 const struct Rental gPlazaSets[] = { RENTALS(SET_ENTRY) };
 STATIC_ASSERT(sizeof(struct Rental) == 28, RentalWireSize);
 const u8 gPlazaTeams[PLAZA_TEAMS][PARTY_SIZE] = {
-    {0,5,18,7,10,11}, {6,9,15,7,10,3}, {12,15,3,5,1,11},
-    {16,18,8,2,17,4}, {19,11,3,1,14,20}, {21,13,8,4,5,17},
+    {0,8,5,3,15,18}, {6,8,4,10,15,7}, {12,13,18,8,9,10},
+    {16,11,2,17,13,10}, {19,14,11,1,3,20}, {21,18,2,4,13,5},
 };
 static const u8 sNames[][PLAZA_NAME] = {_("Atlas"), _("Nova"), _("Orion"), _("Apex"), _("Zenith"), _("Vanguard")};
 
@@ -98,7 +98,9 @@ static u32 Counter(u32 item)
         return 0;
     if ((item >= ITEM_NORMAL_GEM && item <= ITEM_FAIRY_GEM)
      || (item >= ITEM_ELECTRIC_SEED && item <= ITEM_GRASSY_SEED)
-     || item == ITEM_FOCUS_SASH || item == ITEM_WEAKNESS_POLICY || item == ITEM_EJECT_BUTTON
+     || (item >= ITEM_ABSORB_BULB && item <= ITEM_SNOWBALL)
+     || item == ITEM_ADRENALINE_ORB || item == ITEM_BLUNDER_POLICY || item == ITEM_ROOM_SERVICE
+     || item == ITEM_BERRY_JUICE || item == ITEM_FOCUS_SASH || item == ITEM_WEAKNESS_POLICY || item == ITEM_EJECT_BUTTON
      || item == ITEM_EJECT_PACK || item == ITEM_RED_CARD || item == ITEM_THROAT_SPRAY
      || item == ITEM_POWER_HERB || item == ITEM_WHITE_HERB || item == ITEM_MENTAL_HERB
      || item == ITEM_MIRROR_HERB || item == ITEM_BOOSTER_ENERGY || item == ITEM_AIR_BALLOON)
@@ -130,9 +132,15 @@ bool32 PlazaValid(const struct Rental *r)
     return total <= MAX_TOTAL_EVS;
 }
 
+// Match both the displayed personality nature and the nature used for stats.
+static u32 RentalPersonality(const struct Rental *r)
+{
+    return (0x10203000 / NUM_NATURES + r->set) * NUM_NATURES + r->nature;
+}
+
 void PlazaCreate(struct Pokemon *mon, const struct Rental *r)
 {
-    CreateMon(mon, gPlazaSpecies[r->set], MAX_LEVEL, 0x10203000 + r->set, OTID_STRUCT_PLAYER_ID);
+    CreateMon(mon, gPlazaSpecies[r->set], MAX_LEVEL, RentalPersonality(r), OTID_STRUCT_PLAYER_ID);
     SetMonData(mon, MON_DATA_HIDDEN_NATURE, &r->nature);
     SetMonData(mon, MON_DATA_ABILITY_NUM, &r->ability);
     SetMonData(mon, MON_DATA_HELD_ITEM, &r->item);
@@ -233,7 +241,7 @@ void PlazaRecover(void)
     {
         const struct Rental *r = &PLAZA.current.mons[i];
         if (r->set >= ARRAY_COUNT(gPlazaSets) || !PARTY[i].box.hasSpecies
-         || PARTY[i].box.personality != 0x10203000 + r->set || PARTY[i].level != MAX_LEVEL)
+         || PARTY[i].box.personality != RentalPersonality(r) || PARTY[i].level != MAX_LEVEL)
         {
             PlazaCheckOut();
             return;
