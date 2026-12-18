@@ -4,6 +4,14 @@ Agent-assisted work belongs in `SouthernGentlemen/pokeemerald-expansion`: `origi
 
 Web-build changes live in pokeemerald-deploy (`patch.js`). Work here only for engine changes meant as fork commits.
 
+## Save compatibility
+
+Changes may invalidate old saves and checkpoints. Start fresh when useful. Skip migrations, legacy readers and padding kept solely for old saves. Verify that new saves reload on the same build. Flag resets in the handoff so deploy can select a fresh save ID. This does not authorize deleting accounts, running production deletes or deploying.
+
+## Agent play
+
+Use dedicated agent accounts and slots only. Never use Jacob’s trainer Jake, his credentials or his save. Name each trainer after its profile, with a distinct Agent prefix and suffix within seven characters (e.g. AgentA). If a slot holds a personal or unlabeled trainer, leave it untouched and use a fresh slot.
+
 ## Where to start
 
 Search for the closest existing feature's symbol with `git grep -n`. Background: [docs index](docs/SUMMARY.md), [style guide](docs/STYLEGUIDE.md).
