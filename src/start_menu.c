@@ -283,6 +283,14 @@ static void HideStartMenuDebug(void);
 static void BuildStartMenuActions(void)
 {
     sNumStartMenuActions = 0;
+    if (PlazaActive())
+    {
+        AddStartMenuAction(MENU_ACTION_PLAYER);
+        AddStartMenuAction(MENU_ACTION_SAVE);
+        AddStartMenuAction(MENU_ACTION_OPTION);
+        AddStartMenuAction(MENU_ACTION_EXIT);
+        return;
+    }
 
     if (IsOverworldLinkActive() == TRUE)
     {

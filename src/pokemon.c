@@ -2961,6 +2961,8 @@ u8 GiveCapturedMonToPlayer(struct Pokemon *mon)
 
 u8 CopyMonToPC(struct Pokemon *mon)
 {
+    if (PlazaActive())
+        return MON_CANT_GIVE;
     s32 boxNo, boxPos;
 
     SetPCBoxToSendMon(VarGet(VAR_PC_BOX_TO_SEND_MON));

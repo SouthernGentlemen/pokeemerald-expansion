@@ -39,6 +39,16 @@ static u32 CurrentLook(void)
     return GetPlayerAppearance();
 }
 
+u32 PlazaLook(void)
+{
+    return CurrentLook();
+}
+
+enum TrainerPicID PlazaPic(u32 look)
+{
+    return sTrainerLooks[look < ARRAY_COUNT(sTrainerLooks) ? look : 0].pic;
+}
+
 u16 GetTrainerLookGraphics(void)
 {
     return sTrainerLooks[CurrentLook()].graphics;
@@ -56,6 +66,7 @@ enum TrainerPicID GetTrainerLookPic(bool32 front)
 #define tLook data[1]
 #define tPortrait data[2]
 #define tModel data[3]
+#define tBack data[4]
 
 static void PrintAt(u8 window, u8 x, u8 y, const u8 *text)
 {
@@ -64,6 +75,8 @@ static void PrintAt(u8 window, u8 x, u8 y, const u8 *text)
 
 static void RemovePreview(struct Task *task)
 {
+    if ((u16)task->tBack < MAX_SPRITES)
+        FreeAndDestroyTrainerPicSprite(task->tBack);
     if ((u16)task->tPortrait < MAX_SPRITES)
         FreeAndDestroyTrainerPicSprite(task->tPortrait);
     if ((u16)task->tModel < MAX_SPRITES)
@@ -88,13 +101,16 @@ static void PreviewLook(struct Task *task)
     CopyWindowToVram(task->tWindow, COPYWIN_FULL);
 
     bool32 portrait = look->pic != TRAINER_PIC_NONE;
-    task->tModel = CreateObjectGraphicsSprite(look->graphics, SpriteCallbackDummy, portrait ? 76 : 120, 74, 0);
+    task->tModel = CreateObjectGraphicsSprite(look->graphics, SpriteCallbackDummy, 54, 74, 0);
     if (task->tModel < MAX_SPRITES)
         gSprites[task->tModel].oam.priority = 0;
+    task->tBack = CreateTrainerPicSprite(look->pic, FALSE, 183, 58, 0, GetTrainerPicTag(look->pic, FALSE));
+    if ((u16)task->tBack < MAX_SPRITES)
+        gSprites[task->tBack].oam.priority = 0;
     task->tPortrait = MAX_SPRITES;
     if (portrait)
     {
-        task->tPortrait = CreateTrainerPicSprite(look->pic, TRUE, 168, 58, 0, GetTrainerPicTag(look->pic, TRUE));
+        task->tPortrait = CreateTrainerPicSprite(look->pic, TRUE, 115, 58, 0, GetTrainerPicTag(look->pic, TRUE));
         if ((u16)task->tPortrait < MAX_SPRITES)
             gSprites[task->tPortrait].oam.priority = 0;
     }

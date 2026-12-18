@@ -639,3 +639,5 @@ gSpecials::
 	def_special InitLittlerootFastStart
 	def_special ShowTrainerLookMenu, waitstate=1
 	def_special ShowTestEVEditor, waitstate=1
+	def_special ShowPlazaMenu, waitstate=1
+	def_special PlazaGate

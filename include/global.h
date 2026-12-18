@@ -668,8 +668,11 @@ struct SecretBase
 #include "global.tv.h"
 #include "pokemon.h"
 
+#include "plaza.h"
+
 struct SaveBlock3
 {
+    struct PlazaSave plaza;
 #if OW_USE_FAKE_RTC
     struct SiiRtcInfo fakeRTC;
 #endif

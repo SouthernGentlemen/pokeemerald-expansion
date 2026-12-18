@@ -3,6 +3,8 @@ LittlerootTown_TestArea_MapScripts::
 
 LittlerootTown_TestArea_EventScript_Return::
 	lockall
+	special PlazaGate
+	goto_if_ne VAR_RESULT, 0, LittlerootTown_TestArea_EventScript_Gate
 	msgbox LittlerootTown_TestArea_Text_Return, MSGBOX_YESNO
 	goto_if_eq VAR_RESULT, NO, LittlerootTown_TestArea_EventScript_Cancel
 	warpteleport MAP_LITTLEROOT_TOWN, 17, 3
@@ -24,50 +26,155 @@ LittlerootTown_TestArea_EventScript_Stylist::
 	end
 
 LittlerootTown_TestArea_Text_Look:
-	.string "{DPAD_LEFTRIGHT} Browse    L/R Skip 10\n"
+	.string "{DPAD_LEFTRIGHT} Browse    L/R Skip 2\n"
 	.string "{A_BUTTON} Pick     {B_BUTTON} Cancel$"
 
 LittlerootTown_TestArea_EventScript_PC::
 	lockall
 	playse SE_PC_ON
-	setmetatile 8, 5, METATILE_Building_PC_On, TRUE
+	setmetatile 11, 19, METATILE_Building_PC_On, TRUE
 	special DrawWholeMapView
 	playse SE_PC_LOGIN
 	msgbox gText_StorageSystemOpened
 	@ The storage menu re-enables this script when the player logs off.
 	special ShowPokemonStorageSystemPC
 	playse SE_PC_OFF
-	setmetatile 8, 5, METATILE_Building_PC_Off, TRUE
+	setmetatile 11, 19, METATILE_Building_PC_Off, TRUE
 	special DrawWholeMapView
 	releaseall
 	end
 
-LittlerootTown_TestArea_EventScript_EVTrainer::
+LittlerootTown_TestArea_EventScript_Teams::
 	lock
 	faceplayer
-	msgbox LittlerootTown_TestArea_Text_Train
-	special ChoosePartyMon
-	goto_if_ge VAR_0x8004, PARTY_SIZE, LittlerootTown_TestArea_EventScript_Done
-	special IsSelectedMonEgg
-	goto_if_eq VAR_RESULT, TRUE, LittlerootTown_TestArea_EventScript_Egg
-	special ShowTestEVEditor
-	goto_if_eq VAR_RESULT, FALSE, LittlerootTown_TestArea_EventScript_Done
-	msgbox LittlerootTown_TestArea_Text_Trained
-LittlerootTown_TestArea_EventScript_Done:
+	setvar VAR_0x8004, 1
+	special ShowPlazaMenu
 	release
 	end
 
-LittlerootTown_TestArea_EventScript_Egg:
-	msgbox LittlerootTown_TestArea_Text_Egg
-	goto LittlerootTown_TestArea_EventScript_Done
+LittlerootTown_TestArea_EventScript_Equipment::
+	lock
+	faceplayer
+	setvar VAR_0x8004, 2
+	special ShowPlazaMenu
+	release
+	end
 
-LittlerootTown_TestArea_Text_Train:
-	.string "I can train or reset EVs for free!\n"
-	.string "Which POKéMON should we train?$"
+LittlerootTown_TestArea_EventScript_Stones::
+	lock
+	faceplayer
+	setvar VAR_0x8004, 3
+	special ShowPlazaMenu
+	release
+	end
 
-LittlerootTown_TestArea_Text_Trained:
-	.string "Training complete! Come back\n"
-	.string "anytime to change those EVs.$"
+LittlerootTown_TestArea_EventScript_Crystals::
+	lock
+	faceplayer
+	setvar VAR_0x8004, 4
+	special ShowPlazaMenu
+	release
+	end
 
-LittlerootTown_TestArea_Text_Egg:
-	.string "That EGG needs to hatch first!$"
+LittlerootTown_TestArea_EventScript_Berries::
+	lock
+	faceplayer
+	setvar VAR_0x8004, 5
+	special ShowPlazaMenu
+	release
+	end
+
+LittlerootTown_TestArea_EventScript_Supplies::
+	lock
+	faceplayer
+	setvar VAR_0x8004, 6
+	special ShowPlazaMenu
+	release
+	end
+
+LittlerootTown_TestArea_EventScript_TMs::
+	lock
+	faceplayer
+	setvar VAR_0x8004, 7
+	special ShowPlazaMenu
+	release
+	end
+
+LittlerootTown_TestArea_EventScript_Natures::
+	lock
+	faceplayer
+	setvar VAR_0x8004, 8
+	special ShowPlazaMenu
+	release
+	end
+
+LittlerootTown_TestArea_EventScript_Training::
+	lock
+	faceplayer
+	setvar VAR_0x8004, 9
+	special ShowPlazaMenu
+	release
+	end
+
+LittlerootTown_TestArea_EventScript_Moves::
+	lock
+	faceplayer
+	setvar VAR_0x8004, 10
+	special ShowPlazaMenu
+	release
+	end
+
+LittlerootTown_TestArea_EventScript_Abilities::
+	lock
+	faceplayer
+	setvar VAR_0x8004, 11
+	special ShowPlazaMenu
+	release
+	end
+
+LittlerootTown_TestArea_EventScript_Gate::
+	lockall
+	special PlazaGate
+	goto_if_ne VAR_RESULT, 0, Plaza_Exit
+	getplayerxy VAR_0x8006, VAR_0x8007
+	goto_if_lt VAR_0x8007, 17, Plaza_Lobby
+	msgbox Plaza_CheckInText, MSGBOX_YESNO
+	goto_if_eq VAR_RESULT, NO, LittlerootTown_TestArea_EventScript_Cancel
+	setvar VAR_0x8004, 0
+	special ShowPlazaMenu
+	goto_if_eq VAR_RESULT, 0, LittlerootTown_TestArea_EventScript_Cancel
+	warp MAP_LITTLEROOT_TOWN_TEST_AREA, 15, 16
+	waitstate
+	end
+
+Plaza_Exit:
+	goto_if_ne VAR_RESULT, 2, Plaza_Return
+	msgbox Plaza_SaveText, MSGBOX_YESNO
+	goto_if_eq VAR_RESULT, NO, Plaza_Return
+	setvar VAR_0x8004, 12
+	special ShowPlazaMenu
+	goto_if_eq VAR_RESULT, 0, LittlerootTown_TestArea_EventScript_Cancel
+Plaza_Return:
+	msgbox Plaza_ReturnText, MSGBOX_YESNO
+	goto_if_eq VAR_RESULT, NO, LittlerootTown_TestArea_EventScript_Cancel
+	setvar VAR_0x8004, 13
+	special ShowPlazaMenu
+	goto_if_eq VAR_RESULT, 0, Plaza_Error
+Plaza_Lobby:
+	warp MAP_LITTLEROOT_TOWN_TEST_AREA, 15, 19
+	waitstate
+	end
+Plaza_Error:
+	msgbox Plaza_ErrorText, MSGBOX_DEFAULT
+	goto LittlerootTown_TestArea_EventScript_Cancel
+Plaza_CheckInText:
+	.string "Store your party in the Check-in Box\n"
+	.string "and choose six Lv. 100 rentals?$"
+Plaza_ReturnText:
+	.string "Return rentals and withdraw your\n"
+	.string "original party? Unsaved edits expire.$"
+Plaza_SaveText:
+	.string "Save your edited team first?$"
+Plaza_ErrorText:
+	.string "Check-in Box error. Your backup\n"
+	.string "has been kept. Exit is locked.$"

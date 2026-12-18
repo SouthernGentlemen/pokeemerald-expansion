@@ -1623,6 +1623,11 @@ static void Task_PCMainMenu(u8 taskId)
 
 void ShowPokemonStorageSystemPC(void)
 {
+    if (PlazaActive())
+    {
+        ScriptContext_Enable();
+        return;
+    }
     u8 taskId = CreateTask(Task_PCMainMenu, 80);
     gTasks[taskId].tState = 0;
     gTasks[taskId].tSelectedOption = 0;
@@ -1704,6 +1709,7 @@ void ResetPokemonStorageSystem(void)
 {
     u16 boxId, boxPosition;
 
+    memset(&gPokemonStoragePtr->checkIn, 0, sizeof(gPokemonStoragePtr->checkIn));
     SetCurrentBox(0);
     for (boxId = 0; boxId < TOTAL_BOXES_COUNT; boxId++)
     {

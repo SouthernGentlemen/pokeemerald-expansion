@@ -315,7 +315,7 @@ LittlerootTown_EventScript_TestArea::
 	goto_if_eq VAR_RESULT, 0, LittlerootTown_EventScript_TestAreaLocked
 	msgbox LittlerootTown_Text_TestArea, MSGBOX_YESNO
 	goto_if_eq VAR_RESULT, NO, LittlerootTown_EventScript_TestAreaCancel
-	warpteleport MAP_LITTLEROOT_TOWN_TEST_AREA, 6, 7
+	warpteleport MAP_LITTLEROOT_TOWN_TEST_AREA, 15, 20
 	waitstate
 LittlerootTown_EventScript_TestAreaCancel::
 	releaseall
@@ -918,7 +918,7 @@ LittlerootTown_Text_GoodLuckCatchingPokemon:
 	.string "Good luck!$"
 
 LittlerootTown_Text_TestArea:
-	.string "Teleport to the TEST AREA?$"
+	.string "Visit the BATTLE PLAZA?$"
 
 LittlerootTown_Text_TestAreaLocked:
 	.string "The teleporter is locked.\n"

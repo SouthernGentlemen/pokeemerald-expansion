@@ -64,6 +64,8 @@ enum Gimmick GetActiveGimmick(enum BattlerId battler)
 
 bool32 ShouldTrainerBattlerUseGimmick(enum BattlerId battler, enum Gimmick gimmick)
 {
+    if (PlazaActive())
+        return gimmick == GIMMICK_MEGA || gimmick == GIMMICK_Z_MOVE;
     // There are no trainer party settings in battles, but the AI needs to know which gimmick to use.
     #if TESTING
     return gimmick == TestRunner_Battle_GetChosenGimmick(GetBattlerTrainer(battler), gBattlerPartyIndexes[battler]);
@@ -402,6 +404,8 @@ void CreateIndicatorSprite(enum BattlerId battler)
 
 bool32 HasPlayerUnlockedGimmick(enum Gimmick gimmick)
 {
+    if (PlazaActive())
+        return gimmick == GIMMICK_MEGA || gimmick == GIMMICK_Z_MOVE;
     switch (gimmick)
     {
     default:

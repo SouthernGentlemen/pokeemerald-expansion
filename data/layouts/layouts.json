@@ -4855,8 +4855,8 @@
     {
       "id": "LAYOUT_LITTLEROOT_TOWN_TEST_AREA",
       "name": "LittlerootTown_TestArea_Layout",
-      "width": 13,
-      "height": 11,
+      "width": 32,
+      "height": 24,
       "primary_tileset": "gTileset_Building",
       "secondary_tileset": "gTileset_Lab",
       "border_filepath": "data/layouts/LittlerootTown_TestArea/border.bin",

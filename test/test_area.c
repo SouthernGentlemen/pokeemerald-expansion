@@ -63,10 +63,10 @@ TEST("Test area stylist uses available front and back pictures and restores walk
     EXPECT_EQ(GetTrainerLookPic(FALSE), TRAINER_PIC_STEVEN);
     EXPECT_EQ(GetPlayerAvatarGraphicsIdByStateId(PLAYER_AVATAR_STATE_NORMAL), OBJ_EVENT_GFX_STEVEN);
     gSaveBlock3Ptr->trainerLook = OBJ_EVENT_GFX_HIKER + 1;
-    EXPECT_EQ(GetTrainerLookPic(TRUE), TRAINER_PIC_HIKER);
+    EXPECT_EQ(GetTrainerLookPic(TRUE), TRAINER_PIC_BRENDAN);
     EXPECT_EQ(GetTrainerLookPic(FALSE), TRAINER_PIC_BRENDAN);
     EXPECT_EQ(GetPlayerAvatarGraphicsIdByStateId(PLAYER_AVATAR_STATE_SURFING), OBJ_EVENT_GFX_BRENDAN_SURFING);
-    EXPECT_EQ(GetPlayerAvatarGraphicsIdByStateId(PLAYER_AVATAR_STATE_NORMAL), OBJ_EVENT_GFX_HIKER);
+    EXPECT_EQ(GetPlayerAvatarGraphicsIdByStateId(PLAYER_AVATAR_STATE_NORMAL), OBJ_EVENT_GFX_BRENDAN_NORMAL);
     gSaveBlock3Ptr->trainerLook = 0;
 }
 
@@ -192,4 +192,42 @@ TEST("Test area stylist confirms a different model and restores it after surfing
     EXPECT_EQ(GetPlayerAvatarGraphicsIdByStateId(PLAYER_AVATAR_STATE_NORMAL), OBJ_EVENT_GFX_LEAF);
     DestroySprite(&gSprites[player->spriteId]);
     FreeAllOverworldWindowBuffers();
+}
+
+TEST("Test area plaza protects the exact party across all six teams and every party size")
+{
+    struct RentalTeam team = {};
+    struct Pokemon original[PARTY_SIZE];
+    ResetPokemonStorageSystem();
+    memset(&gSaveBlock3Ptr->plaza, 0, sizeof(gSaveBlock3Ptr->plaza));
+    for (u32 count = 1; count <= PARTY_SIZE; count++)
+    {
+        ZeroPlayerPartyMons();
+        for (u32 i = 0; i < count; i++)
+            CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][i], SPECIES_MUDKIP, 6 + i, i, OTID_STRUCT_PRESET(0), 31);
+        CalculatePlayerPartyCount();
+        gParties[B_TRAINER_PLAYER][0].hp = 1;
+        memcpy(original, gParties[B_TRAINER_PLAYER], sizeof(original));
+        for (u32 t = 0; t < PLAZA_TEAMS; t++)
+        {
+            PlazaPreset(&team, t);
+            for (u32 i = 0; i < PARTY_SIZE; i++)
+                EXPECT(PlazaValid(&team.mons[i]));
+            EXPECT(PlazaCheckIn(&team));
+            EXPECT_EQ(gPartiesCount[B_TRAINER_PLAYER], PARTY_SIZE);
+            EXPECT_EQ(gPokemonStoragePtr->checkIn.count, count);
+            EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_LEVEL), 100);
+            EXPECT_EQ(CopyMonToPC(&gParties[B_TRAINER_PLAYER][0]), MON_CANT_GIVE);
+        }
+        team.mons[0].set = 255;
+        EXPECT(!PlazaCheckIn(&team));
+        gPokemonStoragePtr->checkIn.checksum ^= 1;
+        EXPECT(!PlazaCheckOut());
+        gPokemonStoragePtr->checkIn.checksum ^= 1;
+        EXPECT(PlazaCheckOut());
+        EXPECT(!PlazaActive());
+        EXPECT_EQ(gPartiesCount[B_TRAINER_PLAYER], count);
+        EXPECT_EQ(memcmp(original, gParties[B_TRAINER_PLAYER], sizeof(original)), 0);
+        EXPECT(!PlazaCheckOut());
+    }
 }

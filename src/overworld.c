@@ -1851,6 +1851,7 @@ u8 UpdateSpritePaletteWithTime(u8 paletteNum)
 
 static void OverworldBasic(void)
 {
+    PlazaRecover();
     ScriptContext_RunScript();
     RunTasks();
     AnimateSprites();
@@ -2121,6 +2122,7 @@ static void FieldCB_FadeTryShowMapPopup(void)
 
 void CB2_ContinueSavedGame(void)
 {
+    PlazaRecover();
     u8 trainerHillMapId;
 
     FieldClearVBlankHBlankCallbacks();
