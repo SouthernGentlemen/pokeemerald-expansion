@@ -50,7 +50,7 @@ const u16 gPlazaSpecies[] = { RENTALS(SPECIES_ENTRY) };
 const struct Rental gPlazaSets[] = { RENTALS(SET_ENTRY) };
 STATIC_ASSERT(sizeof(struct Rental) == 28, RentalWireSize);
 const u8 gPlazaTeams[PLAZA_TEAMS][PARTY_SIZE] = {
-    {0,8,5,3,15,18}, {6,8,4,10,15,7}, {12,13,18,8,9,10},
+    {0,2,5,3,14,15}, {6,7,9,2,4,5}, {12,13,18,8,9,10},
     {16,11,2,17,13,10}, {19,14,11,1,3,20}, {21,18,2,4,13,5},
 };
 static const u8 sNames[][PLAZA_NAME] = {_("Atlas"), _("Nova"), _("Orion"), _("Apex"), _("Zenith"), _("Vanguard")};

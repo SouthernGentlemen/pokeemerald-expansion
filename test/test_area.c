@@ -1,5 +1,6 @@
 #include "global.h"
 #include "load_save.h"
+#include "item.h"
 #include "constants/maps.h"
 #include "event_data.h"
 #include "pokemon_storage_system.h"
@@ -311,4 +312,45 @@ TEST("Test area check-in survives reloading the saved party and repairs an inter
     PlazaRecover();
     EXPECT(!PlazaActive());
     EXPECT_EQ(memcmp(&original, lead, sizeof(original)), 0);
+}
+
+TEST("Test area training supplies and natures edit the rental without touching adventure items")
+{
+    InitRoomMenuTest();
+    ResetPokemonStorageSystem();
+    memset(&gSaveBlock3Ptr->plaza, 0, sizeof(gSaveBlock3Ptr->plaza));
+    SetBagItemsPointers();
+    ClearBag();
+    EXPECT(AddBagItem(ITEM_HP_UP, 1));
+    ZeroPlayerPartyMons();
+    struct Pokemon *lead = &gParties[B_TRAINER_PLAYER][0];
+    CreateMonWithIVs(lead, SPECIES_TORCHIC, 9, 7, OTID_STRUCT_PRESET(1), 30);
+    CalculatePlayerPartyCount();
+    struct RentalTeam team = {};
+    PlazaPreset(&team, 0);
+    EXPECT(PlazaCheckIn(&team));
+    EXPECT(!RemoveBagItem(ITEM_HP_UP, 1));
+    EXPECT(!AddBagItem(ITEM_FOCUS_SASH, 1));
+    gSpecialVar_0x8004 = 6;
+    ShowPlazaMenu();
+    PressRoomKey(A_BUTTON);
+    PressRoomKey(DPAD_DOWN);
+    PressRoomKey(A_BUTTON);
+    PressRoomKey(B_BUTTON);
+    EXPECT_EQ(GetMonEVCount(lead), MAX_TOTAL_EVS);
+    EXPECT_EQ(GetMonData(lead, MON_DATA_HP_EV), 2);
+    EXPECT_EQ(GetMonData(lead, MON_DATA_HELD_ITEM), team.mons[0].item);
+    gSpecialVar_0x8004 = 8;
+    ShowPlazaMenu();
+    PressRoomKey(A_BUTTON);
+    PressRoomKey(A_BUTTON);
+    PressRoomKey(B_BUTTON);
+    EXPECT_EQ(GetNature(lead), NATURE_HARDY);
+    EXPECT_EQ(GetMonData(lead, MON_DATA_HIDDEN_NATURE), NATURE_HARDY);
+    EXPECT(gSaveBlock3Ptr->plaza.dirty);
+    EXPECT(PlazaCheckOut());
+    EXPECT_EQ(GetMonData(lead, MON_DATA_SPECIES), SPECIES_TORCHIC);
+    EXPECT(CheckBagHasItem(ITEM_HP_UP, 1));
+    EXPECT(!CheckBagHasItem(ITEM_FOCUS_SASH, 1));
+    FreeAllOverworldWindowBuffers();
 }
