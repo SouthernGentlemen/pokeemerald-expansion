@@ -696,11 +696,9 @@ struct SaveBlock3
     struct PokeblockFeeder pokeblockFeeders[NUM_POKEBLOCK_FEEDERS];
 #endif // !OW_DISABLE_POKEFEEDERS
 #endif // OW_ALLOW_SAFARI_SAVING
-    // Test room data is separate from the story gender and ordinary PC boxes.
+    // Test room data is separate from the story gender.
     u8 alternateTrainerLook;
     u16 trainerLook; // Overworld graphics ID + 1, or zero for the original player pair.
-    u32 testPCSignature;
-    struct BoxPokemon testPC[PARTY_SIZE];
 }; /* max size 1624 bytes */
 
 extern struct SaveBlock3 *gSaveBlock3Ptr;

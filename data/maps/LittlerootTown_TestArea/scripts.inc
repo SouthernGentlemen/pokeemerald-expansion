@@ -32,65 +32,15 @@ LittlerootTown_TestArea_EventScript_PC::
 	playse SE_PC_ON
 	setmetatile 8, 5, METATILE_Building_PC_On, TRUE
 	special DrawWholeMapView
-	msgbox LittlerootTown_TestArea_Text_TestPC
-LittlerootTown_TestArea_EventScript_List:
-	closemessage
-	special ShowTestPC
-	goto_if_ge VAR_RESULT, PARTY_SIZE, LittlerootTown_TestArea_EventScript_Off
-	copyvar VAR_0x8008, VAR_RESULT
-	specialvar VAR_RESULT, BufferTestPCSlot
-	goto_if_eq VAR_RESULT, FALSE, LittlerootTown_TestArea_EventScript_Deposit
-	getpartysize
-	goto_if_ge VAR_RESULT, PARTY_SIZE, LittlerootTown_TestArea_EventScript_Swap
-	msgbox LittlerootTown_TestArea_Text_Withdraw, MSGBOX_YESNO
-	goto_if_eq VAR_RESULT, NO, LittlerootTown_TestArea_EventScript_List
-	setvar VAR_0x8004, PARTY_SIZE
-	goto LittlerootTown_TestArea_EventScript_Transfer
-
-LittlerootTown_TestArea_EventScript_Deposit:
-	msgbox LittlerootTown_TestArea_Text_Deposit
-	goto LittlerootTown_TestArea_EventScript_Choose
-
-LittlerootTown_TestArea_EventScript_Swap:
-	msgbox LittlerootTown_TestArea_Text_Swap
-LittlerootTown_TestArea_EventScript_Choose:
-	special ChoosePartyMon
-	goto_if_ge VAR_0x8004, PARTY_SIZE, LittlerootTown_TestArea_EventScript_List
-LittlerootTown_TestArea_EventScript_Transfer:
-	specialvar VAR_RESULT, TransferTestPCMon
-	goto_if_eq VAR_RESULT, FALSE, LittlerootTown_TestArea_EventScript_Blocked
 	playse SE_PC_LOGIN
-	goto LittlerootTown_TestArea_EventScript_List
-
-LittlerootTown_TestArea_EventScript_Blocked:
-	msgbox LittlerootTown_TestArea_Text_Blocked
-	goto LittlerootTown_TestArea_EventScript_List
-
-LittlerootTown_TestArea_EventScript_Off:
+	msgbox gText_StorageSystemOpened
+	@ The storage menu re-enables this script when the player logs off.
+	special ShowPokemonStorageSystemPC
 	playse SE_PC_OFF
 	setmetatile 8, 5, METATILE_Building_PC_Off, TRUE
 	special DrawWholeMapView
 	releaseall
 	end
-
-LittlerootTown_TestArea_Text_TestPC:
-	.string "TEST PC has six slots of its own.\n"
-	.string "Choose a slot. {B_BUTTON} Log off.$"
-
-LittlerootTown_TestArea_Text_Withdraw:
-	.string "Withdraw {STR_VAR_1}?$"
-
-LittlerootTown_TestArea_Text_Deposit:
-	.string "Which POKéMON will you store here?$"
-
-LittlerootTown_TestArea_Text_Swap:
-	.string "Your party is full. Which POKéMON\n"
-	.string "will you swap for {STR_VAR_1}?$"
-
-LittlerootTown_TestArea_Text_Blocked:
-	.string "Keep one fit POKéMON with you.\p"
-	.string "Eggs and POKéMON holding MAIL\n"
-	.string "can't go in the TEST PC.$"
 
 LittlerootTown_TestArea_EventScript_EVTrainer::
 	lock

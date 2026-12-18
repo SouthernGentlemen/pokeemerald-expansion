@@ -38,6 +38,7 @@
 #include "main.h"
 #include "contest.h"
 #include "item_menu.h"
+#include "test_area.h"
 #include "pokemon_storage_system.h"
 #include "pokemon_jump.h"
 #include "decoration_inventory.h"
@@ -199,6 +200,8 @@ void NewGameInitData(void)
     gPartiesCount[B_TRAINER_PLAYER] = 0;
     ZeroPlayerPartyMons();
     ResetPokemonStorageSystem();
+    if (!IS_FRLG)
+        SeedTestPCBox();
     DeactivateAllRoamers();
     gSaveBlock1Ptr->registeredItem = ITEM_NONE;
     ClearBag();

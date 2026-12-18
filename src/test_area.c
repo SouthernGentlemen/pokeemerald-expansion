@@ -1,9 +1,7 @@
 #include "global.h"
-#include "daycare.h"
 #include "event_data.h"
 #include "event_object_movement.h"
 #include "field_player_avatar.h"
-#include "mail.h"
 #include "pokemon_storage_system.h"
 #include "script.h"
 #include "script_menu.h"
@@ -156,11 +154,10 @@ void ShowTrainerLookMenu(void)
 #undef tPortrait
 #undef tModel
 
-// An empty box is valid after withdrawals. Seed only on first access per save.
-#define TEST_PC_ORIGINAL  0x54504331
-#define TEST_PC_SIGNATURE 0x54504332
-
-void InitTestPC(void)
+// The test team goes into ordinary storage, Box 1, once per new game. Called
+// only from NewGameInitData, right after the storage reset, so emptied slots
+// stay empty.
+void SeedTestPCBox(void)
 {
     static const enum Species team[] =
     {
@@ -169,111 +166,11 @@ void InitTestPC(void)
     };
     struct Pokemon mon;
 
-    if (gSaveBlock3Ptr->testPCSignature == TEST_PC_SIGNATURE)
-        return;
-
     for (u32 i = 0; i < ARRAY_COUNT(team); i++)
     {
-        // Older saves did not mark individual rentals. Only upgrade matching
-        // originals in their seed slots, without refilling empty slots.
-        if (gSaveBlock3Ptr->testPCSignature == TEST_PC_ORIGINAL)
-        {
-            struct BoxPokemon *box = &gSaveBlock3Ptr->testPC[i];
-            if (GetBoxMonData(box, MON_DATA_SPECIES_OR_EGG) == team[i]
-                && GetBoxMonData(box, MON_DATA_OT_ID) == READ_OTID_FROM_SAVE
-                && GetLevelFromBoxMonExp(box) == 50)
-            {
-                u32 iv = MAX_PER_STAT_IVS;
-                for (u32 stat = 0; stat < NUM_STATS; stat++)
-                    SetBoxMonData(box, MON_DATA_HP_IV + stat, &iv);
-            }
-            continue;
-        }
         CreateRandomMonWithIVs(&mon, team[i], 50, MAX_PER_STAT_IVS);
-        gSaveBlock3Ptr->testPC[i] = mon.box;
+        SetBoxMonAt(0, i, &mon.box);
     }
-    gSaveBlock3Ptr->testPCSignature = TEST_PC_SIGNATURE;
-}
-
-void ShowTestPC(void)
-{
-    struct MenuAction rows[PARTY_SIZE] = {};
-    u8 labels[PARTY_SIZE][POKEMON_NAME_BUFFER_SIZE + 16];
-
-    InitTestPC();
-    for (u32 i = 0; i < PARTY_SIZE; i++)
-    {
-        struct BoxPokemon *box = &gSaveBlock3Ptr->testPC[i];
-        rows[i].text = labels[i];
-        if (GetBoxMonData(box, MON_DATA_SPECIES) == SPECIES_NONE)
-            StringCopy(labels[i], COMPOUND_STRING("- Empty -"));
-        else
-        {
-            u8 *end = GetBoxMonNickname(box, labels[i]);
-            end = StringCopy(end, COMPOUND_STRING("  Lv."));
-            ConvertIntToDecimalStringN(end, GetLevelFromBoxMonExp(box), STR_CONV_MODE_LEFT_ALIGN, 3);
-        }
-    }
-    DrawMultichoiceMenuInternal(7, 2, MULTI_NONE, FALSE, 0, rows, PARTY_SIZE);
-}
-
-bool32 BufferTestPCSlot(void)
-{
-    struct BoxPokemon *box = &gSaveBlock3Ptr->testPC[gSpecialVar_0x8008];
-    if (GetBoxMonData(box, MON_DATA_SPECIES) == SPECIES_NONE)
-        return FALSE;
-    GetBoxMonNickname(box, gStringVar1);
-    return TRUE;
-}
-
-bool32 TransferTestPCMon(void)
-{
-    u32 slot = gSpecialVar_0x8008;
-    u32 index = gSpecialVar_0x8004;
-    u32 count = CalculatePlayerPartyCount();
-    struct Pokemon *party = gParties[B_TRAINER_PLAYER];
-    struct BoxPokemon deposit = {};
-
-    if (slot >= PARTY_SIZE)
-        return FALSE;
-
-    struct BoxPokemon *box = &gSaveBlock3Ptr->testPC[slot];
-    bool32 withdraw = GetBoxMonData(box, MON_DATA_SPECIES) != SPECIES_NONE;
-    if (index == PARTY_SIZE)
-    {
-        if (!withdraw || count == PARTY_SIZE)
-            return FALSE;
-        index = count;
-    }
-    else
-    {
-        if (index >= count || MonHasMail(&party[index]) || GetMonData(&party[index], MON_DATA_IS_EGG))
-            return FALSE;
-
-        if (!withdraw)
-        {
-            u32 i;
-            for (i = 0; i < count; i++)
-                if (i != index && IsMonValidAndAliveForBattle(&party[i]))
-                    break;
-            if (i == count)
-                return FALSE;
-        }
-        deposit = party[index].box;
-        TryBoxMonFormChange(&deposit, FORM_CHANGE_DEPOSIT);
-        HealBoxPokemon(&deposit);
-    }
-
-    ZeroMonData(&party[index]);
-    if (withdraw)
-    {
-        TryBoxMonFormChange(box, FORM_CHANGE_WITHDRAW);
-        BoxMonToMon(box, &party[index]);
-    }
-    *box = deposit;
-    CompactPartySlots();
-    CalculatePlayerPartyCount();
-    return TRUE;
 }
 
 // Keep the draft in the task until START. B discards all edits, including reset.
