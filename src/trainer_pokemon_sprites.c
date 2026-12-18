@@ -148,7 +148,11 @@ static u16 CreatePicSprite(u16 species, bool8 isShiny, u32 personality, bool8 is
         Free(framePics);
         return 0xFFFF;
     }
-    if (DecompressPic(species, personality, isFrontPic, framePics, isTrainer))
+    // Field previews are static. The full battle animation has four or five
+    // frames and would overrun MAX_PIC_FRAMES in this sprite buffer.
+    if (isTrainer && !isFrontPic)
+        memcpy(framePics, GetTrainerBackPicImage(species)->data, TRAINER_PIC_SIZE);
+    else if (DecompressPic(species, personality, isFrontPic, framePics, isTrainer))
     {
         // debug trap?
         return 0xFFFF;
@@ -164,7 +168,13 @@ static u16 CreatePicSprite(u16 species, bool8 isShiny, u32 personality, bool8 is
     sCreatingSpriteTemplate.images = images;
     sCreatingSpriteTemplate.affineAnims = gDummySpriteAffineAnimTable;
     sCreatingSpriteTemplate.callback = DummyPicSpriteCallback;
-    LoadPicPaletteByTagOrSlot(species, isShiny, personality, paletteSlot, paletteTag, isTrainer);
+    if (isTrainer && !isFrontPic && paletteTag != TAG_NONE)
+    {
+        sCreatingSpriteTemplate.paletteTag = paletteTag;
+        LoadSpritePaletteWithTag(GetTrainerBackPicPalette(species), paletteTag);
+    }
+    else
+        LoadPicPaletteByTagOrSlot(species, isShiny, personality, paletteSlot, paletteTag, isTrainer);
     spriteId = CreateSprite(&sCreatingSpriteTemplate, x, y, 0);
     if (paletteTag == TAG_NONE)
         gSprites[spriteId].oam.paletteNum = paletteSlot;

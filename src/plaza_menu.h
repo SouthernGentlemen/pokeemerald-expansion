@@ -445,19 +445,25 @@ static void MenuKeys(u8 taskId)
         DrawMenu();
 }
 
+static void ResumeGate(u8 taskId)
+{
+    DestroyTask(taskId);
+    ScriptContext_Enable();
+}
+
 void ShowPlazaMenu(void)
 {
     u32 service = gSpecialVar_0x8004;
     gSpecialVar_Result = FALSE;
-    if (service == EXIT_GATE || service > EXIT_GATE || (service != ENTRY && !PlazaActive()) || (service == ENTRY && PlazaActive()))
+    if (service >= EXIT_GATE || (service != ENTRY && !PlazaActive()) || (service == ENTRY && PlazaActive()))
     {
         if (service == EXIT_GATE)
             gSpecialVar_Result = PlazaCheckOut();
-        ScriptContext_Enable();
+        CreateTask(ResumeGate, 80);
         return;
     }
     sMenu = AllocZeroed(sizeof(*sMenu));
-    if (!sMenu) { ScriptContext_Enable(); return; }
+    if (!sMenu) { CreateTask(ResumeGate, 80); return; }
     M.desk = M.service = service;
     M.window = CreateWindowFromRect(1, 1, 28, 18);
     SetStandardWindowBorderStyle(M.window, FALSE);

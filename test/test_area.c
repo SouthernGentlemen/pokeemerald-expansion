@@ -231,3 +231,39 @@ TEST("Test area plaza protects the exact party across all six teams and every pa
         EXPECT(!PlazaCheckOut());
     }
 }
+
+TEST("Test area plaza gate and vendors support rentals, editing, saving and recovery")
+{
+    InitRoomMenuTest();
+    ResetPokemonStorageSystem();
+    memset(&gSaveBlock3Ptr->plaza, 0, sizeof(gSaveBlock3Ptr->plaza));
+    ZeroPlayerPartyMons();
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][0], SPECIES_MUDKIP, 5, 0, OTID_STRUCT_PRESET(0), 31);
+    CalculatePlayerPartyCount();
+    gSpecialVar_0x8004 = 0;
+    ShowPlazaMenu();
+    PressRoomKey(A_BUTTON);
+    PressRoomKey(A_BUTTON);
+    PressRoomKey(A_BUTTON);
+    EXPECT(PlazaActive());
+    for (u32 desk = 2; desk <= 11; desk++)
+    {
+        gSpecialVar_0x8004 = desk;
+        ShowPlazaMenu();
+        PressRoomKey(A_BUTTON);
+        PressRoomKey(DPAD_DOWN);
+        PressRoomKey(B_BUTTON);
+        PressRoomKey(B_BUTTON);
+    }
+    gSpecialVar_0x8004 = 12;
+    ShowPlazaMenu();
+    PressRoomKey(A_BUTTON);
+    PressRoomKey(A_BUTTON);
+    EXPECT_EQ(gSaveBlock3Ptr->plaza.slots[0].mons[0].set, 0);
+    EXPECT(gSaveBlock3Ptr->plaza.slots[0].name[0]);
+    gSaveBlock1Ptr->location.mapGroup = 0;
+    PlazaRecover();
+    EXPECT(!PlazaActive());
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), SPECIES_MUDKIP);
+    FreeAllOverworldWindowBuffers();
+}
