@@ -1,0 +1,158 @@
+#ifndef GUARD_HOST_INTERFACE_H
+#define GUARD_HOST_INTERFACE_H
+
+// Optional host interface, v1. Built only with `make HOST=1`; the default
+// cartridge contains none of it. All fields are little-endian. Each region has
+// exactly one writer, and the regions keep their size even when the matching
+// capability is absent. tools/host/host_manifest.py derives the manifest from
+// the descriptor and region table compiled into the ROM.
+
+#ifndef HOST_INTERFACE
+#define HOST_INTERFACE FALSE
+#endif
+
+#define HOST_MAJOR 1
+#define HOST_MINOR 0
+#define HOST_DESCRIPTOR_MAGIC "EXPHOSTIF-v1"
+#define HOST_MAILBOX_MAGIC 0x31485845 // "EXH1"
+#define HOST_MAILBOX_SIZE 768
+#define HOST_BOOT_ID 1 // Every reset clears EWRAM: a host sees its own caps read back as 0.
+
+#define HOST_CAP_SESSION    (1 << 0)
+#define HOST_CAP_APPEARANCE (1 << 1)
+#define HOST_CAP_PACING     (1 << 2) // Reserved for E06.
+#define HOST_CAP_COMMANDS   (1 << 3)
+#define HOST_CAP_BATTLE     (1 << 4) // Reserved for E05.
+#define HOST_CAP_MENU       (1 << 5) // Reserved for E07.
+#define HOST_CAP_ROSTER     (1 << 6)
+#define HOST_CAPS (HOST_CAP_SESSION | HOST_CAP_APPEARANCE | HOST_CAP_COMMANDS | HOST_CAP_ROSTER)
+
+#define HOST_WRITER_ENGINE 0
+#define HOST_WRITER_HOST   1
+
+// X(member, name, offset, size, writer) in the agreed order.
+#define HOST_REGIONS(X)                                      \
+    X(header,     "header",     0,   24,  HOST_WRITER_ENGINE) \
+    X(host,       "host",       24,  8,   HOST_WRITER_HOST)   \
+    X(command,    "command",    32,  256, HOST_WRITER_HOST)   \
+    X(reply,      "reply",      288, 160, HOST_WRITER_ENGINE) \
+    X(session,    "session",    448, 128, HOST_WRITER_ENGINE) \
+    X(appearance, "appearance", 576, 64,  HOST_WRITER_ENGINE) \
+    X(pacing,     "pacing",     640, 64,  HOST_WRITER_ENGINE) \
+    X(control,    "control",    704, 64,  HOST_WRITER_HOST)
+
+// SHA-256 of the compact JSON region list, agreed at Sync 01.
+#define HOST_LAYOUT_SHA256                                                          \
+    0x5a, 0x2c, 0x0d, 0xd6, 0xee, 0xcc, 0xa9, 0x39, 0x9d, 0x53, 0x54, 0x3e, 0xf3, \
+    0x15, 0xd9, 0x22, 0xfd, 0xa5, 0xdb, 0x0f, 0xbc, 0xfd, 0x56, 0xec, 0x60, 0xdb, \
+    0xb3, 0xef, 0x0c, 0x13, 0xe8, 0xec
+
+enum HostCommandId
+{
+    HOST_CMD_PING = 0x0001,       // len 0; reply u16 major, u16 minor
+    HOST_CMD_STAGE_TEAM = 0x0010, // len sizeof(struct RentalTeam); needs HOST_CAP_ROSTER
+};
+
+enum HostStatus
+{
+    HOST_OK,
+    HOST_BAD_ID,
+    HOST_BAD_LENGTH,
+    HOST_BAD_STATE,
+    HOST_INVALID,
+};
+
+#define HOST_COMMAND_PAYLOAD 248
+#define HOST_REPLY_PAYLOAD 148
+
+struct HostHeader
+{
+    u32 magic;
+    u16 major, minor;
+    u32 size, caps, bootId, reserved;
+};
+
+struct HostHostRegion
+{
+    u32 caps, heartbeat;
+};
+
+// The host writes id, len and payload, then seq. A repeated seq is ignored.
+struct HostCommand
+{
+    u32 seq;
+    u16 id, len;
+    u8 payload[HOST_COMMAND_PAYLOAD];
+};
+
+// The engine writes everything else, then seq.
+struct HostReply
+{
+    u32 seq;
+    u16 id, status, len, reserved;
+    u8 payload[HOST_REPLY_PAYLOAD];
+};
+
+// Snapshots: seq is odd while the engine writes and even once stable.
+struct HostSession
+{
+    u32 seq;
+    u8 mapGroup, mapNum;
+    s16 x, y;
+    u8 plazaActive, plazaDirty, checkInCount, partyCount, inBattle, staged;
+    u8 reserved[112];
+};
+
+struct HostAppearance
+{
+    u32 seq;
+    u16 trainerLook, graphicsId, lookIndex, frontPic;
+    u8 appearanceGender, storyGender;
+    u8 reserved[50];
+};
+
+struct HostReserved64
+{
+    u8 reserved[64];
+};
+
+struct HostMailbox
+{
+    struct HostHeader header;
+    struct HostHostRegion host;
+    struct HostCommand command;
+    struct HostReply reply;
+    struct HostSession session;
+    struct HostAppearance appearance;
+    struct HostReserved64 pacing;
+    struct HostReserved64 control;
+};
+
+struct HostRegionInfo
+{
+    char name[12];
+    u16 offset, size;
+    u8 writer, pad[3];
+};
+
+struct HostDescriptor
+{
+    char magic[16];
+    u16 size, major, minor, regionCount;
+    u32 caps;
+    volatile struct HostMailbox *mailbox;
+    u32 mailboxSize;
+    const struct HostRegionInfo *regions;
+    u8 layoutSha256[32];
+};
+
+#if HOST_INTERFACE || TESTING
+extern struct HostMailbox gHostMailbox;
+extern const struct HostDescriptor gHostDescriptor;
+extern const struct HostRegionInfo gHostRegions[];
+void HostInterface_Init(void);
+void HostInterface_Update(void);
+bool32 HostInterface_GetStagedTeam(struct RentalTeam *team);
+#endif
+
+#endif // GUARD_HOST_INTERFACE_H

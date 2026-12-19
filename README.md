@@ -103,15 +103,15 @@ Use the last working integration until the replacement passes the same tests. De
 
 ### Round 01 Baseline and isolation
 
-- [ ] **E01 — Capture native behavior and propose the interface**
+- [x] **E01 — Capture native behavior and propose the interface**
   - Use the fork’s Plaza branch as the native baseline. Map the entry points in `src/plaza.c`, `src/overworld.c`, `src/start_menu.c`, `src/test_area.c`, battle controllers and the save structures. Record ROM size and available working memory for the proposed changes.
   - Propose a default standalone build and an optional host-enabled build. Specify a versioned manifest, mailbox discovery, field directions, size, byte order, capabilities and fixture bytes. Keep pacing counters separate from appearance and arena state.
   - **Verify** — Build the default ROM with `make -j8`. Run `make -j8 check TESTS="Test area"`, then repeat with `TESTS="SaveBlock"` and `TESTS="PokemonStorage"`. Supply baseline results, a layout proposal and examples of a normal party, a checked-in party and a saved custom team.
-- [ ] **Sync 01 · D01 + E01** — Freeze the two baseline revisions and test results. Agree on artifact delivery, the v1 manifest fields, byte layout and fixture format for round 02.
+- [x] **Sync 01 · D01 + E01** — Freeze the two baseline revisions and test results. Agree on artifact delivery, the v1 manifest fields, byte layout and fixture format for round 02.
 
 ### Round 02 ROM interface
 
-- [ ] **E02 — Produce the optional host interface**
+- [x] **E02 — Produce the optional host interface**
   - Add a fork-owned build option and a small native host interface. Generate its layout description from compiled definitions. Export an artifact with ROM digest, interface version, capabilities, region sizes, offsets and permitted operations. Give the interface a distinct identifier so legacy readers cannot bind to it.
   - Use a bounded command region and coherent state snapshots with sequence numbers. Validate command lengths and identifiers before reading their payloads. Make host-dependent features opt in. Preserve normal cartridge behavior when no host is present.
   - **Verify** — Build both variants from a clean fork checkout. Assert offsets, alignment, total size and non-overlap. Test malformed and repeated commands. Provide the E02 host artifact plus sample field state and expected replies.

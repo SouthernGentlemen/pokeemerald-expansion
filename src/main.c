@@ -15,6 +15,7 @@
 #include "gba/flash_internal.h"
 #include "load_save.h"
 #include "gpu_regs.h"
+#include "host_interface.h"
 #include "agb_flash.h"
 #include "sound.h"
 #include "battle.h"
@@ -104,6 +105,9 @@ void AgbMain(void)
     RtcInit();
     CheckForFlashMemory();
     InitMainCallbacks();
+#if HOST_INTERFACE
+    HostInterface_Init();
+#endif
     InitMapMusic();
 #ifdef BUGFIX
     SeedRngWithRtc(); // see comment at SeedRngWithRtc definition below
@@ -169,6 +173,9 @@ void AgbMainLoop(void)
 
         PlayTimeCounter_Update();
         MapMusicMain();
+#if HOST_INTERFACE
+        HostInterface_Update();
+#endif
         WaitForVBlank();
     }
 }

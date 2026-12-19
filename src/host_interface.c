@@ -1,0 +1,260 @@
+#include "global.h"
+#include "host_interface.h"
+
+#if HOST_INTERFACE || TESTING
+#include "main.h"
+#include "pokemon_storage_system.h"
+#include "test_area.h"
+#include "constants/characters.h"
+
+#define ASSERT_REGION(member, name, offset, size, writer)                                   \
+    STATIC_ASSERT(offsetof(struct HostMailbox, member) == (offset), HostRegionOffset_##member); \
+    STATIC_ASSERT(sizeof(((struct HostMailbox *)0)->member) == (size), HostRegionSize_##member); \
+    STATIC_ASSERT((offset) % 4 == 0 && (size) % 4 == 0, HostRegionAlign_##member);
+#define SUM_REGION(member, name, offset, size, writer) + (size)
+HOST_REGIONS(ASSERT_REGION)
+STATIC_ASSERT(0 HOST_REGIONS(SUM_REGION) == HOST_MAILBOX_SIZE, HostRegionsCoverMailbox);
+STATIC_ASSERT(sizeof(struct HostMailbox) == HOST_MAILBOX_SIZE, HostMailboxSize);
+
+#define ASSERT_FIELD(type, field, offset) STATIC_ASSERT(offsetof(struct type, field) == (offset), Host##type##_##field)
+ASSERT_FIELD(HostHeader, magic, 0);
+ASSERT_FIELD(HostHeader, major, 4);
+ASSERT_FIELD(HostHeader, minor, 6);
+ASSERT_FIELD(HostHeader, size, 8);
+ASSERT_FIELD(HostHeader, caps, 12);
+ASSERT_FIELD(HostHeader, bootId, 16);
+ASSERT_FIELD(HostHeader, reserved, 20);
+ASSERT_FIELD(HostHostRegion, caps, 0);
+ASSERT_FIELD(HostHostRegion, heartbeat, 4);
+ASSERT_FIELD(HostCommand, id, 4);
+ASSERT_FIELD(HostCommand, len, 6);
+ASSERT_FIELD(HostCommand, payload, 8);
+ASSERT_FIELD(HostReply, id, 4);
+ASSERT_FIELD(HostReply, status, 6);
+ASSERT_FIELD(HostReply, len, 8);
+ASSERT_FIELD(HostReply, reserved, 10);
+ASSERT_FIELD(HostReply, payload, 12);
+ASSERT_FIELD(HostSession, mapGroup, 4);
+ASSERT_FIELD(HostSession, x, 6);
+ASSERT_FIELD(HostSession, y, 8);
+ASSERT_FIELD(HostSession, plazaActive, 10);
+ASSERT_FIELD(HostSession, staged, 15);
+ASSERT_FIELD(HostSession, reserved, 16);
+ASSERT_FIELD(HostAppearance, trainerLook, 4);
+ASSERT_FIELD(HostAppearance, graphicsId, 6);
+ASSERT_FIELD(HostAppearance, lookIndex, 8);
+ASSERT_FIELD(HostAppearance, frontPic, 10);
+ASSERT_FIELD(HostAppearance, appearanceGender, 12);
+ASSERT_FIELD(HostAppearance, storyGender, 13);
+ASSERT_FIELD(HostAppearance, reserved, 14);
+ASSERT_FIELD(HostRegionInfo, offset, 12);
+ASSERT_FIELD(HostRegionInfo, size, 14);
+ASSERT_FIELD(HostRegionInfo, writer, 16);
+STATIC_ASSERT(sizeof(struct HostRegionInfo) == 20, HostRegionInfoSize);
+ASSERT_FIELD(HostDescriptor, size, 16);
+ASSERT_FIELD(HostDescriptor, major, 18);
+ASSERT_FIELD(HostDescriptor, minor, 20);
+ASSERT_FIELD(HostDescriptor, regionCount, 22);
+ASSERT_FIELD(HostDescriptor, caps, 24);
+ASSERT_FIELD(HostDescriptor, mailbox, 28);
+ASSERT_FIELD(HostDescriptor, mailboxSize, 32);
+ASSERT_FIELD(HostDescriptor, regions, 36);
+ASSERT_FIELD(HostDescriptor, layoutSha256, 40);
+STATIC_ASSERT(sizeof(struct HostDescriptor) == 72, HostDescriptorSize);
+STATIC_ASSERT(sizeof(struct RentalTeam) <= HOST_COMMAND_PAYLOAD, HostTeamFitsCommand);
+
+EWRAM_DATA ALIGNED(32) struct HostMailbox gHostMailbox = {0};
+
+struct HostState
+{
+    u32 lastSeq;
+    bool8 staged;
+    struct RentalTeam incoming, team;
+};
+
+static EWRAM_DATA struct HostState sHost = {0};
+
+#define REGION_INFO(member, name, offset, size, writer) {name, offset, size, writer},
+const struct HostRegionInfo gHostRegions[] = { HOST_REGIONS(REGION_INFO) };
+
+const struct HostDescriptor gHostDescriptor =
+{
+    .magic = HOST_DESCRIPTOR_MAGIC,
+    .size = sizeof(struct HostDescriptor),
+    .major = HOST_MAJOR,
+    .minor = HOST_MINOR,
+    .regionCount = ARRAY_COUNT(gHostRegions),
+    .caps = HOST_CAPS,
+    .mailbox = &gHostMailbox,
+    .mailboxSize = sizeof(struct HostMailbox),
+    .regions = gHostRegions,
+    .layoutSha256 = {HOST_LAYOUT_SHA256},
+};
+
+// A volatile load through the descriptor keeps --gc-sections from dropping it.
+#define MAILBOX (*(volatile struct HostMailbox *const volatile *)&gHostDescriptor.mailbox)
+
+static void ClearWords(volatile void *dst, u32 size)
+{
+    volatile u32 *words = dst;
+    for (u32 i = 0; i < size / 4; i++)
+        words[i] = 0;
+}
+
+// Leave the host's regions alone: a host may have written them before the engine started.
+void HostInterface_Init(void)
+{
+    volatile struct HostMailbox *mb = MAILBOX;
+    memset(&sHost, 0, sizeof(sHost));
+    ClearWords(&mb->header, sizeof(mb->header));
+    ClearWords(&mb->reply, sizeof(mb->reply));
+    ClearWords(&mb->session, sizeof(mb->session));
+    ClearWords(&mb->appearance, sizeof(mb->appearance));
+    ClearWords(&mb->pacing, sizeof(mb->pacing));
+    mb->header.major = gHostDescriptor.major;
+    mb->header.minor = gHostDescriptor.minor;
+    mb->header.size = gHostDescriptor.mailboxSize;
+    mb->header.caps = gHostDescriptor.caps;
+    mb->header.bootId = HOST_BOOT_ID;
+    mb->header.magic = HOST_MAILBOX_MAGIC;
+}
+
+static bool32 NameTerminated(const u8 *name)
+{
+    for (u32 i = 0; i < PLAZA_NAME; i++)
+        if (name[i] == EOS)
+            return TRUE;
+    return FALSE;
+}
+
+static enum HostStatus StageTeam(volatile struct HostMailbox *mb)
+{
+    u8 *dst = (u8 *)&sHost.incoming;
+    for (u32 i = 0; i < sizeof(sHost.incoming); i++)
+        dst[i] = mb->command.payload[i];
+    for (u32 i = 0; i < PARTY_SIZE; i++)
+        if (!PlazaValid(&sHost.incoming.mons[i]))
+            return HOST_INVALID;
+    if (!NameTerminated(sHost.incoming.name))
+        return HOST_INVALID;
+    sHost.team = sHost.incoming;
+    sHost.staged = TRUE;
+    return HOST_OK;
+}
+
+// The id and length are checked before any payload byte is read.
+static void HandleCommand(volatile struct HostMailbox *mb, u32 seq, u32 caps)
+{
+    u16 id = mb->command.id;
+    u16 len = mb->command.len;
+    u16 replyLen = 0;
+    enum HostStatus status;
+
+    ClearWords(mb->reply.payload, sizeof(mb->reply.payload));
+    if (!(caps & HOST_CAP_COMMANDS))
+    {
+        status = HOST_BAD_STATE;
+    }
+    else
+    {
+        switch (id)
+        {
+        case HOST_CMD_PING:
+            if (len != 0)
+            {
+                status = HOST_BAD_LENGTH;
+                break;
+            }
+            mb->reply.payload[0] = HOST_MAJOR & 0xFF;
+            mb->reply.payload[1] = HOST_MAJOR >> 8;
+            mb->reply.payload[2] = HOST_MINOR & 0xFF;
+            mb->reply.payload[3] = HOST_MINOR >> 8;
+            replyLen = 4;
+            status = HOST_OK;
+            break;
+        case HOST_CMD_STAGE_TEAM:
+            if (len != sizeof(struct RentalTeam))
+                status = HOST_BAD_LENGTH;
+            else if (!(caps & HOST_CAP_ROSTER))
+                status = HOST_BAD_STATE;
+            else
+                status = StageTeam(mb);
+            break;
+        default:
+            status = HOST_BAD_ID;
+            break;
+        }
+    }
+    mb->reply.id = id;
+    mb->reply.status = status;
+    mb->reply.len = replyLen;
+    mb->reply.reserved = 0;
+    mb->reply.seq = seq;
+}
+
+static void WriteSession(volatile struct HostSession *s)
+{
+    u32 seq = s->seq | 1;
+    s->seq = seq;
+    if (gSaveBlock1Ptr != NULL)
+    {
+        s->mapGroup = gSaveBlock1Ptr->location.mapGroup;
+        s->mapNum = gSaveBlock1Ptr->location.mapNum;
+        s->x = gSaveBlock1Ptr->pos.x;
+        s->y = gSaveBlock1Ptr->pos.y;
+    }
+    else
+    {
+        s->mapGroup = s->mapNum = 0;
+        s->x = s->y = 0;
+    }
+    s->plazaActive = gSaveBlock3Ptr->plaza.active;
+    s->plazaDirty = gSaveBlock3Ptr->plaza.dirty;
+    s->checkInCount = gPokemonStoragePtr != NULL ? gPokemonStoragePtr->checkIn.count : 0;
+    s->partyCount = gPartiesCount[B_TRAINER_PLAYER];
+    s->inBattle = gMain.inBattle;
+    s->staged = sHost.staged;
+    s->seq = seq + 1;
+}
+
+static void WriteAppearance(volatile struct HostAppearance *a)
+{
+    u32 seq = a->seq | 1;
+    a->seq = seq;
+    a->trainerLook = gSaveBlock3Ptr->trainerLook;
+    a->graphicsId = GetTrainerLookGraphics();
+    a->lookIndex = PlazaLook();
+    a->frontPic = GetTrainerLookPic(TRUE);
+    a->appearanceGender = GetPlayerAppearance();
+    a->storyGender = gSaveBlock2Ptr->playerGender;
+    a->seq = seq + 1;
+}
+
+// Called once per main loop pass. Without a host every host field stays zero,
+// so this writes nothing and the cartridge behaves as the standalone build.
+void HostInterface_Update(void)
+{
+    volatile struct HostMailbox *mb = MAILBOX;
+    u32 caps = mb->host.caps & gHostDescriptor.caps;
+    u32 seq = mb->command.seq;
+
+    if (seq != 0 && seq != sHost.lastSeq)
+    {
+        sHost.lastSeq = seq;
+        HandleCommand(mb, seq, caps);
+    }
+    if (caps & HOST_CAP_SESSION)
+        WriteSession(&mb->session);
+    if (caps & HOST_CAP_APPEARANCE)
+        WriteAppearance(&mb->appearance);
+}
+
+bool32 HostInterface_GetStagedTeam(struct RentalTeam *team)
+{
+    if (!sHost.staged)
+        return FALSE;
+    *team = sHost.team;
+    return TRUE;
+}
+
+#endif // HOST_INTERFACE || TESTING

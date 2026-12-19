@@ -46,6 +46,8 @@ LTO          ?= 0
 # Makes an optimized build for release, also enabling NDEBUG macro and disabling other debugging features
 # Enables LTO by default, but can be changed in the config.mk file
 RELEASE      ?= 0
+# Set HOST=1 to build the optional host-enabled cartridge and its manifest.
+HOST         ?= 0
 
 ifeq (compare,$(MAKECMDGOALS))
   COMPARE := 1
@@ -95,6 +97,9 @@ CPP := $(PREFIX)cpp
 ifeq ($(RELEASE),1)
 	FILE_NAME := $(FILE_NAME)-release
 endif
+ifeq ($(HOST),1)
+	FILE_NAME := $(FILE_NAME)-host
+endif
 
 ROM_NAME := $(FILE_NAME).gba
 OBJ_DIR_NAME := $(BUILD_DIR)/$(BUILD_NAME)
@@ -124,9 +129,13 @@ endif
 ifeq ($(RELEASE),1)
   OBJ_DIR := $(OBJ_DIR_NAME_RELEASE)
 endif
+ifeq ($(HOST),1)
+  OBJ_DIR := $(OBJ_DIR)-host
+endif
 ELF := $(ROM:.gba=.elf)
 MAP := $(ROM:.gba=.map)
 SYM := $(ROM:.gba=.sym)
+MANIFEST := $(ROM:.gba=.manifest.json)
 
 # Commonly used directories
 C_SUBDIR = src
@@ -157,6 +166,9 @@ else
 O_LEVEL ?= 2
 endif
 CPPFLAGS := $(INCLUDE_CPP_ARGS) -Wno-trigraphs -DMODERN=1 -DTESTING=$(TEST) -D$(GAME_VERSION) -std=gnu17
+ifeq ($(HOST),1)
+	override CPPFLAGS += -DHOST_INTERFACE=1
+endif
 ifeq ($(RELEASE),1)
 	override CPPFLAGS += -DRELEASE
 	ifeq ($(USE_LTO_ON_RELEASE),1)
@@ -274,7 +286,7 @@ MAKEFLAGS += --no-print-directory
 # Delete files that weren't built properly
 .DELETE_ON_ERROR:
 
-RULES_NO_SCAN += libagbsyscall clean clean-assets tidy tidymodern tidycheck tidyrelease generated clean-generated clean-teachables clean-teachables_intermediates
+RULES_NO_SCAN += libagbsyscall clean clean-assets tidy tidymodern tidycheck tidyrelease tidyhost generated clean-generated clean-teachables clean-teachables_intermediates
 .PHONY: all rom agbcc modern compare check debug release
 .PHONY: $(RULES_NO_SCAN)
 
@@ -311,6 +323,10 @@ endif
 # Collect sources
 C_SRCS_IN := $(wildcard $(C_SUBDIR)/*.c $(C_SUBDIR)/*/*.c $(C_SUBDIR)/*/*/*.c)
 C_SRCS := $(foreach src,$(C_SRCS_IN),$(if $(findstring .inc.c,$(src)),,$(src)))
+# Link the host interface only where it is used, so the default ROM matches a build without it.
+ifeq ($(HOST)$(TEST),00)
+  C_SRCS := $(filter-out $(C_SUBDIR)/host_interface.c,$(C_SRCS))
+endif
 C_OBJS := $(patsubst $(C_SUBDIR)/%.c,$(C_BUILDDIR)/%.o,$(C_SRCS))
 
 TEST_SRCS_IN := $(wildcard $(TEST_SUBDIR)/*.c $(TEST_SUBDIR)/*/*.c $(TEST_SUBDIR)/*/*/*.c)
@@ -376,6 +392,10 @@ ifeq ($(COMPARE),1)
 	@$(SHA1) rom.sha1
 endif
 
+ifeq ($(HOST),1)
+rom: $(MANIFEST)
+endif
+
 syms: $(SYM)
 
 clean: tidy clean-tools clean-check-tools clean-generated clean-assets
@@ -391,7 +411,7 @@ clean-assets:
 	find . \( -iname '*.1bpp' -o -iname '*.4bpp' -o -iname '*.8bpp' -o -iname '*.gbapal' -o -iname '*.lz' -o -iname '*.smol' -o -iname '*.fastSmol' -o -iname '*.smolTM' -o -iname '*.rlfast' -o -iname '*.rl' -o -iname '*.latfont' -o -iname '*.hwjpnfont' -o -iname '*.fwjpnfont' \) -exec rm {} +
 	find $(DATA_ASM_SUBDIR)/maps \( -iname 'connections.inc' -o -iname 'events.inc' -o -iname 'header.inc' \) -exec rm {} +
 
-tidy: tidymodern tidycheck tidydebug tidyrelease
+tidy: tidymodern tidycheck tidydebug tidyrelease tidyhost
 
 tidymodern:
 	rm -f poke*.gba poke*.elf poke*.map
@@ -411,6 +431,10 @@ else # Manually remove the release files on clean/tidy
 	rm -f $(FILE_NAME)-release.gba $(FILE_NAME)-release.elf $(FILE_NAME)-release.map
 endif
 	rm -rf $(OBJ_DIR_NAME_RELEASE)
+
+tidyhost:
+	rm -f poke*-host.gba poke*-host.elf poke*-host.map poke*-host.manifest.json poke*-host-test*.elf
+	rm -rf $(OBJ_DIR_NAME)-host $(OBJ_DIR_NAME_TEST)-host $(OBJ_DIR_NAME_DEBUG)-host $(OBJ_DIR_NAME_RELEASE)-host
 
 # Other rules
 include graphics_file_rules.mk
@@ -612,6 +636,10 @@ endif
 $(ROM): $(ELF)
 	$(OBJCOPY) -O binary $< $@
 	$(FIX) $@ -p --silent
+
+# The manifest generator refuses an uncommitted tree, so a revision never names other source.
+$(MANIFEST): $(ROM) $(ELF) tools/host/host_manifest.py
+	python3 tools/host/host_manifest.py $(ROM) $(MAP) $@
 
 emerald: all
 firered: all
