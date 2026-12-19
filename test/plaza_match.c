@@ -16,6 +16,7 @@
 // ones tools/host/host_catalog.py --fixtures writes to build/e04/fixtures.
 
 #define ATLAS 0
+#define NOVA 1
 #define STAGE_SEQ 1000
 
 struct MatchStep
@@ -43,6 +44,8 @@ struct MatchSession
 #define MATCH_SESSION(name, after, active, dirty, box, party, battle, staged, exhibition, mode, localSide, stagedMask, matchId, opponents) \
     {#name, after, active, dirty, box, party, battle, staged, exhibition, mode, localSide, stagedMask, matchId, opponents},
 static const struct MatchSession sSessions[] = { PLAZA_MATCH_SESSIONS(MATCH_SESSION) };
+static const struct MatchStep sGuestSteps[] = { PLAZA_MATCH_GUEST_STEPS(MATCH_STEP) };
+static const struct MatchSession sGuestSessions[] = { PLAZA_MATCH_GUEST_SESSIONS(MATCH_SESSION) };
 
 #define PARTY (gParties[B_TRAINER_PLAYER])
 #define COUNT (gPartiesCount[B_TRAINER_PLAYER])
@@ -144,8 +147,8 @@ static void AtLobby(void)
     gSaveBlock1Ptr->pos.y = PLAZA_LOBBY_ENTRY_Y;
 }
 
-// The E03 `start` row: `size` originals in the box and Atlas checked in on the court.
-static void CheckInAtlas(u32 size)
+// The E03 `start` row: `size` originals in the box and `preset` checked in on the court.
+static void CheckInPreset(u32 size, u32 preset)
 {
     static const u16 species[] = {SPECIES_ZIGZAGOON, SPECIES_WURMPLE, SPECIES_TREECKO, SPECIES_TORCHIC, SPECIES_MUDKIP, SPECIES_RALTS};
     struct RentalTeam team;
@@ -161,13 +164,18 @@ static void CheckInAtlas(u32 size)
     gMain.inBattle = FALSE;
     AtLobby();
     ResetHost();
-    PlazaPreset(&team, ATLAS);
+    PlazaPreset(&team, preset);
     PlazaPackTeam(&wire, &team);
     Send(STAGE_SEQ, HOST_CMD_STAGE_TEAM, wire.bytes, PLAZA_WIRE_TEAM_SIZE);
     EXPECT_EQ(gHostMailbox.reply.status, HOST_OK);
     EXPECT(HostInterface_GetStagedTeam(&team));
     EXPECT(PlazaCheckIn(&team));
     AtCourt();
+}
+
+static void CheckInAtlas(u32 size)
+{
+    CheckInPreset(size, ATLAS);
 }
 
 // The runner clears the save blocks between tests but not storage or the host:
@@ -233,18 +241,23 @@ static void ExpectMatchSession(const struct MatchSession *m)
     EXPECT_EQ(memcmp(&gHostMailbox.session, expected, sizeof(expected)), 0);
 }
 
-TEST("Plaza match steps reply and snapshot exactly as the fixtures")
+// Runs the steps with command seq 1..stepCount from `preset` checked in and compares
+// every reply and session row with the fixtures. Each START that succeeds builds
+// the Sync 03 draft: Atlas [3,0,5] as side 0 and Nova [1,2,5] as side 1.
+static void RunMatchSteps(const struct MatchStep *steps, u32 stepCount, const struct MatchSession *sessions,
+                          u32 sessionCount, u32 preset)
 {
-    static const u8 atlas[] = {0, 2, 5, 3, 14, 15}, atlasPicks[] = {3, 0, 15}, novaPicks[] = {7, 9, 5};
+    static const u8 home[][PARTY_SIZE] = {[ATLAS] = {0, 2, 5, 3, 14, 15}, [NOVA] = {6, 7, 9, 10, 4, 5}};
+    static const u8 picks[PLAZA_SIDES][PLAZA_PICKS] = {{3, 0, 15}, {7, 9, 5}};
     struct Pokemon before[PARTY_SIZE], opponents[PARTY_SIZE], prematch[PARTY_SIZE];
     u32 session = 0;
 
-    CheckInAtlas(2);
+    CheckInPreset(2, preset);
     memcpy(prematch, PARTY, sizeof(prematch));
-    ExpectSpecies(PARTY, PARTY_SIZE, atlas);
-    for (u32 i = 0; i < ARRAY_COUNT(sSteps); i++)
+    ExpectSpecies(PARTY, PARTY_SIZE, home[preset]);
+    for (u32 i = 0; i < stepCount; i++)
     {
-        const struct MatchStep *s = &sSteps[i];
+        const struct MatchStep *s = &steps[i];
         u8 payload[PLAZA_LINEUP_SIZE];
         u8 reply[HOST_REPLY_PAYLOAD] = {0};
         u8 count = COUNT, opponentCount = gPartiesCount[B_TRAINER_OPPONENT_A];
@@ -286,8 +299,8 @@ TEST("Plaza match steps reply and snapshot exactly as the fixtures")
         }
         else if (s->cmd == HOST_CMD_START)
         {
-            ExpectSpecies(PARTY, PLAZA_PICKS, atlasPicks);
-            ExpectSpecies(OPPONENTS, PLAZA_PICKS, novaPicks);
+            ExpectSpecies(PARTY, PLAZA_PICKS, picks[s->c]);
+            ExpectSpecies(OPPONENTS, PLAZA_PICKS, picks[s->c ^ 1]);
             EXPECT_EQ(memcmp(gPlazaExhibition.party, prematch, sizeof(prematch)), 0);
         }
         else
@@ -300,16 +313,26 @@ TEST("Plaza match steps reply and snapshot exactly as the fixtures")
         EXPECT_EQ(BOX.count, 2);
         EXPECT_EQ(GetMonData(&BOX.party[0], MON_DATA_SPECIES), SPECIES_ZIGZAGOON);
         EXPECT_EQ(GetMonData(&BOX.party[1], MON_DATA_SPECIES), SPECIES_WURMPLE);
-        if (session < ARRAY_COUNT(sSessions) && sSessions[session].after == i + 1)
-            ExpectMatchSession(&sSessions[session++]);
+        if (session < sessionCount && sessions[session].after == i + 1)
+            ExpectMatchSession(&sessions[session++]);
     }
-    EXPECT_EQ(session, ARRAY_COUNT(sSessions));
+    EXPECT_EQ(session, sessionCount);
     EXPECT(!PlazaExhibitionActive());
     // Checkout is the E03 `finish` fixture: both originals back, the box empty.
     EXPECT(PlazaCheckOut());
     EXPECT_EQ(COUNT, 2);
     EXPECT_EQ(BOX.count, 0);
     EndPlaza();
+}
+
+TEST("Plaza match steps reply and snapshot exactly as the fixtures")
+{
+    RunMatchSteps(sSteps, ARRAY_COUNT(sSteps), sSessions, ARRAY_COUNT(sSessions), ATLAS);
+}
+
+TEST("Plaza match steps from the guest side reply and snapshot exactly as the fixtures")
+{
+    RunMatchSteps(sGuestSteps, ARRAY_COUNT(sGuestSteps), sGuestSessions, ARRAY_COUNT(sGuestSessions), NOVA);
 }
 
 TEST("Plaza match keeps every original party size through finish, abort and checkout")

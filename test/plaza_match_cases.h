@@ -48,7 +48,8 @@
 
 // Session rows, match_<name>.bin (128 bytes, seq 2), at the court entry (15, 16)
 // on MAP_LITTLEROOT_TOWN_TEST_AREA, read after step `after` (1-based). Bytes 0-15
-// are the E03 fields; 16-24 are the exhibition fields, zero outside a match.
+// are the E03 fields; 16-24 are the exhibition fields, zero while no lineup is
+// staged and no match is active.
 // X(name, after, plazaActive, plazaDirty, checkInCount, partyCount, inBattle, staged, exhibition, mode, localSide, stagedMask, matchId, opponentCount)
 #define PLAZA_MATCH_SESSIONS(X) \
     X(ready, 1, 1, 0, 2, 6, 0, 1, 0, 0, 0, 0, 0, 0) \
@@ -58,3 +59,21 @@
     X(finish, 21, 1, 0, 2, 6, 0, 1, 0, 0, 0, 0, 0, 0) \
     X(duel, 26, 1, 0, 2, 3, 0, 1, 2, 1, 0, 3, 2, 3) \
     X(abort, 28, 1, 0, 2, 6, 0, 1, 0, 0, 0, 0, 0, 0)
+
+// The same draft from the guest side, in its own run with command seq 1..n from
+// the Nova preset staged and checked in on the court entry (Zigzagoon and
+// Wurmple in the Check-in Box). Nova is side 1 and the local side, so START's
+// leads are [Nova's lead, Atlas's lead] and FINISH's outcome stays absolute
+// (2 = side 1 won). The columns are those of PLAZA_MATCH_STEPS.
+#define PLAZA_MATCH_GUEST_STEPS(X) \
+    X(guest_lineup_atlas, 0, 32, 0, 4, 3, 0, 5, 0, 0, 8, 0, 1, 3, 0, 15, 4, 0, 0, 0, 0, 0, 0) \
+    X(guest_lineup_nova, 0, 32, 1, 2, 1, 2, 5, 1, 0, 8, 1, 3, 7, 9, 5, 2, 0, 0, 0, 0, 0, 0) \
+    X(guest_start_wrong_side, 0, 33, 3, 1, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) \
+    X(guest_start_duel, 0, 33, 3, 1, 1, 0, 0, 0, 0, 12, 3, 0, 0, 0, 1, 1, 3, 3, 7, 3, 0, 0) \
+    X(guest_finish_local_won, 0, 34, 3, 2, 0, 0, 0, 0, 0, 8, 3, 0, 0, 0, 2, 6, 2, 0, 0, 0, 0, 0)
+
+// Session rows of that run, match_<name>.bin, with the columns of PLAZA_MATCH_SESSIONS.
+#define PLAZA_MATCH_GUEST_SESSIONS(X) \
+    X(guest_staged, 2, 1, 0, 2, 6, 0, 1, 1, 0, 0, 3, 0, 0) \
+    X(guest_start, 4, 1, 0, 2, 3, 0, 1, 2, 1, 1, 3, 3, 3) \
+    X(guest_finish, 5, 1, 0, 2, 6, 0, 1, 0, 0, 0, 0, 0, 0)

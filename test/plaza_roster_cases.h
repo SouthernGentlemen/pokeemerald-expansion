@@ -12,6 +12,7 @@
     X(same_item_in_two_slots, TRUE, 0, 1, ITEM, 0, ITEM_LEFTOVERS) \
     X(no_item, TRUE, 0, 0, ITEM, 0, ITEM_NONE) \
     X(mega_stone_of_another_species, TRUE, 0, 3, ITEM, 0, ITEM_LOPUNNITE) \
+    X(z_crystal_on_nova_lead, TRUE, 1, 1, ITEM, 0, ITEM_WATERIUM_Z) \
     X(first_ability, TRUE, 0, 0, ABILITY, 0, 0) \
     X(ev_total_at_limit, TRUE, 0, 0, EV, 0, 2) \
     X(iv_zero, TRUE, 0, 0, IV, 1, 0) \

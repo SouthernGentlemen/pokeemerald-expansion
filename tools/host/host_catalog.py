@@ -764,65 +764,72 @@ def match_fixtures(files, catalog, e):
                  "level": level} for i in ids]
 
     columns = ["battle", "cmd", "a", "b", "c", "d", "e", "f", "status", "len"] + [f"r{i}" for i in range(12)]
-    sides, active, snapshot_party = {}, None, {}
-    steps = []
-    for seq, row in enumerate(exhibition_rows("PLAZA_MATCH_STEPS", columns, MATCH_CASES), 1):
-        name, cmd = MATCH_COMMANDS[row["cmd"]]
-        if row["cmd"] == 32:
-            team = e.preset_wire(row["f"])
-            team[W_NAME:W_NAME + len(EMPTY_NAME)] = EMPTY_NAME
-            payload = bytes([row["a"], row["b"], row["c"], row["d"], row["e"], 0, 0, 0]) + bytes(team)
-            fields = {"side": row["a"], "ban": row["b"], "picks": [row["c"], row["d"], row["e"]], "preset": row["f"],
-                      "team": "preset with the empty name 0xFF + 9 zero bytes"}
-        else:
-            payload = struct.pack("<IBB2x", row["a"], row["b"], row["c"])
-            key = {33: "mode", 34: "outcome", 35: "reason"}[row["cmd"]]
-            fields = {"matchId": row["a"], key: row["b"]}
-            if row["cmd"] == 33:
-                fields["localSide"] = row["c"]
-        reply = bytes(row[f"r{i}"] for i in range(12))
-        if any(reply[row["len"]:]):
-            raise CatalogError(f"match step {row['case']} has reply bytes past its length")
-        command = bytearray(256)
-        struct.pack_into("<IHH", command, 0, seq, cmd, len(payload))
-        command[8:8 + len(payload)] = payload
-        region = bytearray(160)
-        struct.pack_into("<IHHHH", region, 0, seq, cmd, row["status"], row["len"], 0)
-        region[12:24] = reply
-        files[f"cmd_{row['case']}.bin"] = bytes(command)
-        files[f"reply_{row['case']}.bin"] = bytes(region)
-        if row["status"] == 0 and row["cmd"] == 32:
-            sides[row["a"]] = [presets[row["f"]]["rentals"][i] for i in fields["picks"]]
-        elif row["status"] == 0 and row["cmd"] == 33:
-            active = (sides[row["c"]], sides[row["c"] ^ 1])
-        elif row["status"] == 0:
-            active = None
-        snapshot_party[seq] = active
-        steps.append({"case": row["case"], "seq": seq, "command": name, "id": cmd, "len": len(payload),
-                      "fields": fields, "inBattle": row["battle"], "status": row["status"],
-                      "statusMeaning": MATCH_STATUS[row["status"]], "replyLen": row["len"],
-                      "reply": list(reply[:row["len"]]), "file": f"cmd_{row['case']}.bin",
-                      "replyFile": f"reply_{row['case']}.bin"})
 
+    def table(steps_macro, sessions_macro, home):
+        """One run of steps with seq 1..n from preset `home` checked in, and its session rows."""
+        sides, active, snapshot_party = {}, None, {}
+        steps = []
+        for seq, row in enumerate(exhibition_rows(steps_macro, columns, MATCH_CASES), 1):
+            name, cmd = MATCH_COMMANDS[row["cmd"]]
+            if row["cmd"] == 32:
+                team = e.preset_wire(row["f"])
+                team[W_NAME:W_NAME + len(EMPTY_NAME)] = EMPTY_NAME
+                payload = bytes([row["a"], row["b"], row["c"], row["d"], row["e"], 0, 0, 0]) + bytes(team)
+                fields = {"side": row["a"], "ban": row["b"], "picks": [row["c"], row["d"], row["e"]],
+                          "preset": row["f"], "team": "preset with the empty name 0xFF + 9 zero bytes"}
+            else:
+                payload = struct.pack("<IBB2x", row["a"], row["b"], row["c"])
+                key = {33: "mode", 34: "outcome", 35: "reason"}[row["cmd"]]
+                fields = {"matchId": row["a"], key: row["b"]}
+                if row["cmd"] == 33:
+                    fields["localSide"] = row["c"]
+            reply = bytes(row[f"r{i}"] for i in range(12))
+            if any(reply[row["len"]:]):
+                raise CatalogError(f"match step {row['case']} has reply bytes past its length")
+            command = bytearray(256)
+            struct.pack_into("<IHH", command, 0, seq, cmd, len(payload))
+            command[8:8 + len(payload)] = payload
+            region = bytearray(160)
+            struct.pack_into("<IHHHH", region, 0, seq, cmd, row["status"], row["len"], 0)
+            region[12:24] = reply
+            files[f"cmd_{row['case']}.bin"] = bytes(command)
+            files[f"reply_{row['case']}.bin"] = bytes(region)
+            if row["status"] == 0 and row["cmd"] == 32:
+                sides[row["a"]] = [presets[row["f"]]["rentals"][i] for i in fields["picks"]]
+            elif row["status"] == 0 and row["cmd"] == 33:
+                active = (sides[row["c"]], sides[row["c"] ^ 1])
+            elif row["status"] == 0:
+                active = None
+            snapshot_party[seq] = active
+            steps.append({"case": row["case"], "seq": seq, "command": name, "id": cmd, "len": len(payload),
+                          "fields": fields, "inBattle": row["battle"], "status": row["status"],
+                          "statusMeaning": MATCH_STATUS[row["status"]], "replyLen": row["len"],
+                          "reply": list(reply[:row["len"]]), "file": f"cmd_{row['case']}.bin",
+                          "replyFile": f"reply_{row['case']}.bin"})
+
+        sessions = []
+        for row in exhibition_rows(sessions_macro, ["after", "plazaActive", "plazaDirty", "checkInCount",
+                                                    "partyCount", "inBattle", "staged", "exhibition", "mode",
+                                                    "localSide", "stagedMask", "matchId", "opponentCount"],
+                                   MATCH_CASES):
+            b = bytearray(128)
+            struct.pack_into("<IBBhhBBBBBBBBBBIB", b, 0, 2, m["group"], m["num"], 15, 16, row["plazaActive"],
+                             row["plazaDirty"], row["checkInCount"], row["partyCount"], row["inBattle"], row["staged"],
+                             row["exhibition"], row["mode"], row["localSide"], row["stagedMask"], row["matchId"],
+                             row["opponentCount"])
+            name = f"match_{row['case']}.bin"
+            files[name] = bytes(b)
+            lineup = snapshot_party[row["after"]]
+            sessions.append({**row, "file": name, "seq": 2, "x": 15, "y": 16,
+                             "afterStep": steps[row["after"] - 1]["case"],
+                             "party": mons(lineup[0] if lineup else presets[home]["rentals"]),
+                             "opponents": mons(lineup[1]) if lineup else [], "checkIn": original})
+        return steps, sessions
+
+    steps, sessions = table("PLAZA_MATCH_STEPS", "PLAZA_MATCH_SESSIONS", 0)
+    guest_steps, guest_sessions = table("PLAZA_MATCH_GUEST_STEPS", "PLAZA_MATCH_GUEST_SESSIONS", 1)
     # The header region with HOST_CAP_EXHIBITION: caps 203 replaces the E02 header.bin's 75.
     files["header.bin"] = struct.pack("<IHHIIII", 0x31485845, 1, 0, 768, 203, 1, 0)
-    atlas = presets[0]["rentals"]
-    sessions = []
-    for row in exhibition_rows("PLAZA_MATCH_SESSIONS", ["after", "plazaActive", "plazaDirty", "checkInCount",
-                                                        "partyCount", "inBattle", "staged", "exhibition", "mode",
-                                                        "localSide", "stagedMask", "matchId", "opponentCount"],
-                               MATCH_CASES):
-        b = bytearray(128)
-        struct.pack_into("<IBBhhBBBBBBBBBBIB", b, 0, 2, m["group"], m["num"], 15, 16, row["plazaActive"],
-                         row["plazaDirty"], row["checkInCount"], row["partyCount"], row["inBattle"], row["staged"],
-                         row["exhibition"], row["mode"], row["localSide"], row["stagedMask"], row["matchId"],
-                         row["opponentCount"])
-        name = f"match_{row['case']}.bin"
-        files[name] = bytes(b)
-        lineup = snapshot_party[row["after"]]
-        sessions.append({**row, "file": name, "seq": 2, "x": 15, "y": 16, "afterStep": steps[row["after"] - 1]["case"],
-                         "party": mons(lineup[0] if lineup else atlas), "opponents": mons(lineup[1]) if lineup else [],
-                         "checkIn": original})
 
     recovery = [
         {"case": "cancel_before_start", "test": "Plaza match recovery: cancelling or resetting before START clears the lineups",
@@ -860,6 +867,9 @@ def match_fixtures(files, catalog, e):
             "sides": {"0": "host (Atlas, preset 0)", "1": "guest (Nova, preset 1)"},
             "commands": {v[0]: v[1] for v in MATCH_COMMANDS.values()}, "status": MATCH_STATUS, "modes": MODES,
             "capability": 1 << 7, "steps": steps, "session": sessions, "recovery": recovery,
+            "guest": {"start": "Nova (preset 1) staged and checked in at (15, 16), in a run of its own",
+                      "localSide": 1, "steps": guest_steps, "session": guest_sessions,
+                      "note": "START leads are [local lead, other lead]; FINISH outcome stays absolute"},
             "note": "steps use seq 1..n after one reset; session seq is any stable even value"}
 
 
