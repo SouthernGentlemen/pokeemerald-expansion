@@ -1,9 +1,24 @@
 #ifndef GUARD_PLAZA_H
 #define GUARD_PLAZA_H
 
+#include "constants/plaza.h"
+
 #define PLAZA_TEAMS 6
 #define PLAZA_NAME 10
-// Stable, pointer-free rental template. The build exports this exact format to the World.
+
+// Host and test builds also export the tables that src/host_catalog.c describes.
+#if (defined(HOST_INTERFACE) && HOST_INTERFACE) || TESTING
+#define PLAZA_EXPORTS 1
+#else
+#define PLAZA_EXPORTS 0
+#endif
+
+// Native save records, schema PLAZA_SAVE_SCHEMA (constants/plaza.h). SaveBlock3
+// stores these exact layouts and plaza.c asserts every offset. They are also the
+// engine's in-memory form; the host never reads or writes them directly, only the
+// transport records in plaza_transport.h, through explicit pack and unpack.
+// `set` is a rental ID and indexes gPlazaSets. Rental and preset IDs are
+// append-only and never reassigned: tools/host/plaza_ids.json is the ledger.
 struct Rental
 {
     u16 item, moves[4];
@@ -33,4 +48,11 @@ void ShowPlazaMenu(void);
 void PlazaGate(void);
 u32 PlazaLook(void);
 enum TrainerPicID PlazaPic(u32 look);
+
+#if PLAZA_EXPORTS
+// The rules PlazaValid applies, one at a time, for the catalog digest test.
+u32 PlazaItemCounter(u32 item);
+bool32 PlazaLegalMove(u32 set, u32 move);
+#endif
+
 #endif

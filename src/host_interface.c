@@ -2,7 +2,9 @@
 #include "host_interface.h"
 
 #if HOST_INTERFACE || TESTING
+#include "host_catalog.h"
 #include "main.h"
+#include "plaza_transport.h"
 #include "pokemon_storage_system.h"
 #include "test_area.h"
 #include "constants/characters.h"
@@ -61,7 +63,7 @@ ASSERT_FIELD(HostDescriptor, mailboxSize, 32);
 ASSERT_FIELD(HostDescriptor, regions, 36);
 ASSERT_FIELD(HostDescriptor, layoutSha256, 40);
 STATIC_ASSERT(sizeof(struct HostDescriptor) == 72, HostDescriptorSize);
-STATIC_ASSERT(sizeof(struct RentalTeam) <= HOST_COMMAND_PAYLOAD, HostTeamFitsCommand);
+STATIC_ASSERT(PLAZA_WIRE_TEAM_SIZE <= HOST_COMMAND_PAYLOAD, HostTeamFitsCommand);
 
 EWRAM_DATA ALIGNED(32) struct HostMailbox gHostMailbox = {0};
 
@@ -69,7 +71,7 @@ struct HostState
 {
     u32 lastSeq;
     bool8 staged;
-    struct RentalTeam incoming, team;
+    struct RentalTeam team;
 };
 
 static EWRAM_DATA struct HostState sHost = {0};
@@ -117,27 +119,24 @@ void HostInterface_Init(void)
     mb->header.caps = gHostDescriptor.caps;
     mb->header.bootId = HOST_BOOT_ID;
     mb->header.magic = HOST_MAILBOX_MAGIC;
+    // Keep the catalog descriptor (host_catalog.h) in the ROM for the generator.
+    (void)*(const vu32 *)&gHostCatalog.fields;
 }
 
-static bool32 NameTerminated(const u8 *name)
-{
-    for (u32 i = 0; i < PLAZA_NAME; i++)
-        if (name[i] == EOS)
-            return TRUE;
-    return FALSE;
-}
-
+// The payload is a v1 transport record (plaza_transport.h): unpacked field by
+// field, then judged by PlazaValid like a saved team.
 static enum HostStatus StageTeam(volatile struct HostMailbox *mb)
 {
-    u8 *dst = (u8 *)&sHost.incoming;
-    for (u32 i = 0; i < sizeof(sHost.incoming); i++)
-        dst[i] = mb->command.payload[i];
-    for (u32 i = 0; i < PARTY_SIZE; i++)
-        if (!PlazaValid(&sHost.incoming.mons[i]))
-            return HOST_INVALID;
-    if (!NameTerminated(sHost.incoming.name))
+    struct PlazaWireTeam wire;
+    struct RentalTeam team;
+    for (u32 i = 0; i < sizeof(wire.bytes); i++)
+        wire.bytes[i] = mb->command.payload[i];
+    if (!PlazaUnpackTeam(&team, &wire))
         return HOST_INVALID;
-    sHost.team = sHost.incoming;
+    for (u32 i = 0; i < PARTY_SIZE; i++)
+        if (!PlazaValid(&team.mons[i]))
+            return HOST_INVALID;
+    sHost.team = team;
     sHost.staged = TRUE;
     return HOST_OK;
 }
@@ -173,7 +172,7 @@ static void HandleCommand(volatile struct HostMailbox *mb, u32 seq, u32 caps)
             status = HOST_OK;
             break;
         case HOST_CMD_STAGE_TEAM:
-            if (len != sizeof(struct RentalTeam))
+            if (len != PLAZA_WIRE_TEAM_SIZE)
                 status = HOST_BAD_LENGTH;
             else if (!(caps & HOST_CAP_ROSTER))
                 status = HOST_BAD_STATE;

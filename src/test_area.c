@@ -20,15 +20,12 @@
 #include "constants/event_objects.h"
 #include "constants/songs.h"
 
-struct TrainerLook
-{
-    u16 graphics;
-    enum TrainerPicID pic;
-    enum Gender gender;
-    const u8 *name;
-};
-
 #include "data/trainer_looks.h"
+
+#if PLAZA_EXPORTS
+#include "host_catalog.h"
+const struct HostCatalogTable gTrainerLookTable = {sTrainerLooks, ARRAY_COUNT(sTrainerLooks), sizeof(sTrainerLooks[0])};
+#endif
 
 static u32 CurrentLook(void)
 {

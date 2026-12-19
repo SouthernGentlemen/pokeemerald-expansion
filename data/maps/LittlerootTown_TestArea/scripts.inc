@@ -137,13 +137,13 @@ LittlerootTown_TestArea_EventScript_Gate::
 	special PlazaGate
 	goto_if_ne VAR_RESULT, 0, Plaza_Exit
 	getplayerxy VAR_0x8006, VAR_0x8007
-	goto_if_lt VAR_0x8007, 17, Plaza_Lobby
+	goto_if_lt VAR_0x8007, PLAZA_LOBBY_Y, Plaza_Lobby
 	msgbox Plaza_CheckInText, MSGBOX_YESNO
 	goto_if_eq VAR_RESULT, NO, LittlerootTown_TestArea_EventScript_Cancel
 	setvar VAR_0x8004, 0
 	special ShowPlazaMenu
 	goto_if_eq VAR_RESULT, 0, LittlerootTown_TestArea_EventScript_Cancel
-	warp MAP_LITTLEROOT_TOWN_TEST_AREA, 15, 16
+	warp MAP_LITTLEROOT_TOWN_TEST_AREA, PLAZA_COURT_ENTRY_X, PLAZA_COURT_ENTRY_Y
 	waitstate
 	end
 
@@ -161,7 +161,7 @@ Plaza_Return:
 	special ShowPlazaMenu
 	goto_if_eq VAR_RESULT, 0, Plaza_Error
 Plaza_Lobby:
-	warp MAP_LITTLEROOT_TOWN_TEST_AREA, 15, 19
+	warp MAP_LITTLEROOT_TOWN_TEST_AREA, PLAZA_LOBBY_ENTRY_X, PLAZA_LOBBY_ENTRY_Y
 	waitstate
 	end
 Plaza_Error:

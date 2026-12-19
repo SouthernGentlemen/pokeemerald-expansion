@@ -8,6 +8,9 @@
 #include "string_util.h"
 #include "constants/maps.h"
 #include "constants/hold_effects.h"
+#if PLAZA_EXPORTS
+#include "host_catalog.h"
+#endif
 
 // Champions OU Reg M-C sample cores, adapted for level 100 singles.
 // https://www.smogon.com/forums/threads/champions-ou-sample-teams-reg-m-c.3783102/
@@ -48,12 +51,44 @@
 const u16 gPlazaSpecies[] = { RENTALS(SPECIES_ENTRY) };
 #define SET_ENTRY(i,s,item,n,a,e,v,m1,m2,m3,m4) [i] = {ITEM_##item, {MOVE_##m1,MOVE_##m2,MOVE_##m3,MOVE_##m4}, i,NATURE_##n,a,e,v,0},
 const struct Rental gPlazaSets[] = { RENTALS(SET_ENTRY) };
-STATIC_ASSERT(sizeof(struct Rental) == 28, RentalWireSize);
+
+// Save schema 0 (constants/plaza.h). Changing any of these layouts is a schema change.
+#define SAVED_AT(type, field, offset) STATIC_ASSERT(offsetof(struct type, field) == (offset), PlazaSchema0_##type##_##field)
+SAVED_AT(Rental, item, 0);
+SAVED_AT(Rental, moves, 2);
+SAVED_AT(Rental, set, 10);
+SAVED_AT(Rental, nature, 11);
+SAVED_AT(Rental, ability, 12);
+SAVED_AT(Rental, ev, 13);
+SAVED_AT(Rental, iv, 19);
+SAVED_AT(Rental, reserved, 25);
+STATIC_ASSERT(sizeof(struct Rental) == 28, PlazaSchema0_RentalSize);
+SAVED_AT(RentalTeam, name, 168);
+STATIC_ASSERT(sizeof(struct RentalTeam) == 180, PlazaSchema0_RentalTeamSize);
+SAVED_AT(PlazaSave, slots, 180);
+SAVED_AT(PlazaSave, active, 1260);
+SAVED_AT(PlazaSave, dirty, 1261);
+STATIC_ASSERT(sizeof(struct PlazaSave) == 1264, PlazaSchema0_PlazaSaveSize);
+SAVED_AT(SaveBlock3, plaza, 0);
+SAVED_AT(CheckInBox, checksum, 600);
+SAVED_AT(CheckInBox, count, 602);
+STATIC_ASSERT(sizeof(struct CheckInBox) == 604, PlazaSchema0_CheckInBoxSize);
+STATIC_ASSERT(PLAZA_LEVEL == MAX_LEVEL && PLAZA_RENTALS == PARTY_SIZE, PlazaFormat);
 const u8 gPlazaTeams[PLAZA_TEAMS][PARTY_SIZE] = {
     {0,2,5,3,14,15}, {6,7,9,10,4,5}, {12,13,18,8,9,10},
     {16,11,2,17,13,10}, {19,14,11,1,3,20}, {21,18,2,4,13,5},
 };
 static const u8 sNames[][PLAZA_NAME] = {_("Atlas"), _("Nova"), _("Orion"), _("Apex"), _("Zenith"), _("Vanguard")};
+
+#if PLAZA_EXPORTS
+// The catalog's view of the tables above (host_catalog.h).
+const struct HostCatalogTable gPlazaSetTable = {gPlazaSets, ARRAY_COUNT(gPlazaSets), sizeof(gPlazaSets[0])};
+const struct HostCatalogTable gPlazaSpeciesTable = {gPlazaSpecies, ARRAY_COUNT(gPlazaSpecies), sizeof(gPlazaSpecies[0])};
+const struct HostCatalogTable gPlazaPresetTable = {gPlazaTeams, ARRAY_COUNT(gPlazaTeams), sizeof(gPlazaTeams[0])};
+const struct HostCatalogTable gPlazaPresetNameTable = {sNames, ARRAY_COUNT(sNames), sizeof(sNames[0])};
+STATIC_ASSERT(ARRAY_COUNT(gPlazaSpecies) == ARRAY_COUNT(gPlazaSets), PlazaSpeciesPerSet);
+STATIC_ASSERT(ARRAY_COUNT(sNames) == PLAZA_TEAMS, PlazaNamePerPreset);
+#endif
 
 void PlazaPreset(struct RentalTeam *team, u32 index)
 {
@@ -131,6 +166,18 @@ bool32 PlazaValid(const struct Rental *r)
     }
     return total <= MAX_TOTAL_EVS;
 }
+
+#if PLAZA_EXPORTS
+u32 PlazaItemCounter(u32 item)
+{
+    return Counter(item);
+}
+
+bool32 PlazaLegalMove(u32 set, u32 move)
+{
+    return set < ARRAY_COUNT(gPlazaSets) && LegalMove(set, move);
+}
+#endif
 
 // Match both the displayed personality nature and the nature used for stats.
 static u32 RentalPersonality(const struct Rental *r)
@@ -232,7 +279,7 @@ void PlazaRecover(void)
 {
     if (!PlazaActive())
         return;
-    if (!InHall() || gSaveBlock1Ptr->pos.y >= 17 || !PLAZA.active || COUNT != PARTY_SIZE)
+    if (!InHall() || gSaveBlock1Ptr->pos.y >= PLAZA_LOBBY_Y || !PLAZA.active || COUNT != PARTY_SIZE)
     {
         PlazaCheckOut();
         return;

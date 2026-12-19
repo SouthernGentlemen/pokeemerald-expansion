@@ -1,0 +1,28 @@
+{
+  "note": "Append-only ledger of Plaza IDs. Index = rental ID (src/plaza.c RENTALS) or preset ID (gPlazaTeams). Never reorder, reuse or delete an entry: keep a retired rental and let PlazaValid reject it. Append new IDs here when they are added to the engine. host_catalog.py refuses a ROM that disagrees.",
+  "rentals": [
+    "SPECIES_LOPUNNY",
+    "SPECIES_GARCHOMP",
+    "SPECIES_PRIMARINA",
+    "SPECIES_CORVIKNIGHT",
+    "SPECIES_AEGISLASH_SHIELD",
+    "SPECIES_ROTOM_HEAT",
+    "SPECIES_DELPHOX",
+    "SPECIES_SAMUROTT_HISUI",
+    "SPECIES_DRAGONITE",
+    "SPECIES_CLEFABLE",
+    "SPECIES_EXCADRILL",
+    "SPECIES_SLOWKING_GALAR",
+    "SPECIES_GOLISOPOD",
+    "SPECIES_DRAGAPULT",
+    "SPECIES_RILLABOOM",
+    "SPECIES_GLIMMORA",
+    "SPECIES_DRAGALGE",
+    "SPECIES_BLAZIKEN",
+    "SPECIES_HIPPOWDON",
+    "SPECIES_FLOETTE_ETERNAL",
+    "SPECIES_CINDERACE",
+    "SPECIES_ABSOL"
+  ],
+  "presets": ["Atlas", "Nova", "Orion", "Apex", "Zenith", "Vanguard"]
+}

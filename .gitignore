@@ -5,6 +5,7 @@
 *.gba
 !data/*.gba
 /poke*.manifest.json
+/poke*.catalog.json
 *.sgm
 *.sa1
 *.ss[0-9]

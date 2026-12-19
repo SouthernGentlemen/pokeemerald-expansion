@@ -136,6 +136,7 @@ ELF := $(ROM:.gba=.elf)
 MAP := $(ROM:.gba=.map)
 SYM := $(ROM:.gba=.sym)
 MANIFEST := $(ROM:.gba=.manifest.json)
+CATALOG := $(ROM:.gba=.catalog.json)
 
 # Commonly used directories
 C_SUBDIR = src
@@ -323,9 +324,10 @@ endif
 # Collect sources
 C_SRCS_IN := $(wildcard $(C_SUBDIR)/*.c $(C_SUBDIR)/*/*.c $(C_SUBDIR)/*/*/*.c)
 C_SRCS := $(foreach src,$(C_SRCS_IN),$(if $(findstring .inc.c,$(src)),,$(src)))
-# Link the host interface only where it is used, so the default ROM matches a build without it.
+# Link the host interface, transport and catalog only where they are used, so the default ROM matches a build without them.
+HOST_C_SRCS := $(C_SUBDIR)/host_interface.c $(C_SUBDIR)/host_catalog.c $(C_SUBDIR)/plaza_transport.c
 ifeq ($(HOST)$(TEST),00)
-  C_SRCS := $(filter-out $(C_SUBDIR)/host_interface.c,$(C_SRCS))
+  C_SRCS := $(filter-out $(HOST_C_SRCS),$(C_SRCS))
 endif
 C_OBJS := $(patsubst $(C_SUBDIR)/%.c,$(C_BUILDDIR)/%.o,$(C_SRCS))
 
@@ -393,7 +395,7 @@ ifeq ($(COMPARE),1)
 endif
 
 ifeq ($(HOST),1)
-rom: $(MANIFEST)
+rom: $(MANIFEST) $(CATALOG)
 endif
 
 syms: $(SYM)
@@ -433,7 +435,7 @@ endif
 	rm -rf $(OBJ_DIR_NAME_RELEASE)
 
 tidyhost:
-	rm -f poke*-host.gba poke*-host.elf poke*-host.map poke*-host.manifest.json poke*-host-test*.elf
+	rm -f poke*-host.gba poke*-host.elf poke*-host.map poke*-host.manifest.json poke*-host.catalog.json poke*-host-test*.elf
 	rm -rf $(OBJ_DIR_NAME)-host $(OBJ_DIR_NAME_TEST)-host $(OBJ_DIR_NAME_DEBUG)-host $(OBJ_DIR_NAME_RELEASE)-host
 
 # Other rules
@@ -640,6 +642,11 @@ $(ROM): $(ELF)
 # The manifest generator refuses an uncommitted tree, so a revision never names other source.
 $(MANIFEST): $(ROM) $(ELF) tools/host/host_manifest.py
 	python3 tools/host/host_manifest.py $(ROM) $(MAP) $@
+
+# The catalog is read back from the same ROM and refuses an uncommitted tree too.
+# The compiler only names constants: every value comes from the ROM.
+$(CATALOG): $(ROM) $(ELF) tools/host/host_catalog.py tools/host/plaza_ids.json
+	PATH="$(PATH)" python3 tools/host/host_catalog.py --cc "$(ARMCC)" --cppflags "$(CPPFLAGS)" $(ROM) $(MAP) $@
 
 emerald: all
 firered: all

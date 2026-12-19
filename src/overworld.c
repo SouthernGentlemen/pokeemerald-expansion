@@ -1690,9 +1690,9 @@ void CB1_Overworld(void)
             PlazaRecover();
             if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_LITTLEROOT_TOWN_TEST_AREA)
              && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_LITTLEROOT_TOWN_TEST_AREA)
-             && gSaveBlock1Ptr->pos.y < 17 && !PlazaActive())
+             && gSaveBlock1Ptr->pos.y < PLAZA_LOBBY_Y && !PlazaActive())
             {
-                SetWarpDestination(MAP_GROUP(MAP_LITTLEROOT_TOWN_TEST_AREA), MAP_NUM(MAP_LITTLEROOT_TOWN_TEST_AREA), WARP_ID_NONE, 15, 19);
+                SetWarpDestination(MAP_GROUP(MAP_LITTLEROOT_TOWN_TEST_AREA), MAP_NUM(MAP_LITTLEROOT_TOWN_TEST_AREA), WARP_ID_NONE, PLAZA_LOBBY_ENTRY_X, PLAZA_LOBBY_ENTRY_Y);
                 DoWarp();
                 return;
             }

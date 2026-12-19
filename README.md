@@ -122,7 +122,7 @@ Use the last working integration until the replacement passes the same tests. De
 
 ### Round 03 Game catalog and saves
 
-- [ ] **E03 — Export authoritative game data and native save compatibility**
+- [x] **E03 — Export authoritative game data and native save compatibility**
   - Generate a catalog from the same definitions used by `src/plaza.c`, `src/data/trainer_looks.h` and the map and species data. Include stable IDs, names, asset mapping, matched portraits, types, map bounds, rental presets, legal build constraints and battle format limits.
   - Separate `include/plaza.h` save structures from transport records. Supply explicit pack and unpack functions and declare a native save schema version. Keep existing IDs stable when lists are reordered. Record incompatible changes for a fresh namespace decision.
   - **Verify** — Round-trip edited teams through save and reload. Compare every preset and paired look with the catalog. Include positive and negative roster fixtures, especially duplicate moves, unsupported abilities, bad items, EV or IV limits and allowed duplicates across slots.

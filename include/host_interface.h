@@ -50,7 +50,7 @@
 enum HostCommandId
 {
     HOST_CMD_PING = 0x0001,       // len 0; reply u16 major, u16 minor
-    HOST_CMD_STAGE_TEAM = 0x0010, // len sizeof(struct RentalTeam); needs HOST_CAP_ROSTER
+    HOST_CMD_STAGE_TEAM = 0x0010, // len PLAZA_WIRE_TEAM_SIZE (plaza_transport.h); needs HOST_CAP_ROSTER
 };
 
 enum HostStatus
