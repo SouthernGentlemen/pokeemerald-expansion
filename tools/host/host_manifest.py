@@ -24,7 +24,7 @@ EWRAM = (0x02000000, 0x02040000)
 DESCRIPTOR = struct.Struct("<16sHHHHIIII32s")
 REGION = struct.Struct("<12sHHB3s")
 WRITERS = {0: "engine", 1: "host"}
-KNOWN_CAPS = (1 << 7) - 1
+KNOWN_CAPS = (1 << 8) - 1
 
 
 def fail(message, out=None):

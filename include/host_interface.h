@@ -25,7 +25,8 @@
 #define HOST_CAP_BATTLE     (1 << 4) // Reserved for E05.
 #define HOST_CAP_MENU       (1 << 5) // Reserved for E07.
 #define HOST_CAP_ROSTER     (1 << 6)
-#define HOST_CAPS (HOST_CAP_SESSION | HOST_CAP_APPEARANCE | HOST_CAP_COMMANDS | HOST_CAP_ROSTER)
+#define HOST_CAP_EXHIBITION (1 << 7) // E04: LINEUP, START, FINISH and ABORT (plaza_exhibition.h)
+#define HOST_CAPS (HOST_CAP_SESSION | HOST_CAP_APPEARANCE | HOST_CAP_COMMANDS | HOST_CAP_ROSTER | HOST_CAP_EXHIBITION)
 
 #define HOST_WRITER_ENGINE 0
 #define HOST_WRITER_HOST   1
@@ -51,6 +52,11 @@ enum HostCommandId
 {
     HOST_CMD_PING = 0x0001,       // len 0; reply u16 major, u16 minor
     HOST_CMD_STAGE_TEAM = 0x0010, // len PLAZA_WIRE_TEAM_SIZE (plaza_transport.h); needs HOST_CAP_ROSTER
+    // Exhibition commands need HOST_CAP_EXHIBITION; payloads in plaza_exhibition.h.
+    HOST_CMD_LINEUP = 0x0020,     // len PLAZA_LINEUP_SIZE; reply side, staged, rentals[3], ban, pad[2]
+    HOST_CMD_START = 0x0021,      // len 8; reply u32 matchId, mode, localSide, partyCount, opponentCount, leads[2], pad[2]
+    HOST_CMD_FINISH = 0x0022,     // len 8; reply u32 matchId, outcome, partyCount, checkInCount, pad
+    HOST_CMD_ABORT = 0x0023,      // len 8; reply u32 matchId or 0, restored, partyCount, checkInCount, reason
 };
 
 enum HostStatus
@@ -60,6 +66,7 @@ enum HostStatus
     HOST_BAD_LENGTH,
     HOST_BAD_STATE,
     HOST_INVALID,
+    HOST_STALE, // a lineup unlike the checked-in build, or another match's id
 };
 
 #define HOST_COMMAND_PAYLOAD 248
@@ -100,7 +107,10 @@ struct HostSession
     u8 mapGroup, mapNum;
     s16 x, y;
     u8 plazaActive, plazaDirty, checkInCount, partyCount, inBattle, staged;
-    u8 reserved[112];
+    u8 exhibition, mode, localSide, stagedMask; // enum PlazaExhibitionState; all zero outside a match
+    u32 matchId;
+    u8 opponentCount;
+    u8 reserved[103];
 };
 
 struct HostAppearance

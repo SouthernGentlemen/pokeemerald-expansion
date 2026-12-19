@@ -133,10 +133,11 @@ Use the last working integration until the replacement passes the same tests. De
 
 ### Round 04 Party safety and drafting
 
-- [ ] **E04 — Own temporary parties and recovery**
+- [x] **E04 — Own temporary parties and recovery**
   - Implement a native exhibition lifecycle for duel, co-op and Plaza. Validate both sides fully before changing parties. Build temporary teams through engine functions. Preserve the complete pre-match party, battle options and inventory. Keep temporary battles separate from the persistent Check-in Box.
   - Restore the six rentals after a Plaza match. Restore the adventure party only at checkout or emergency recovery. Protect the withdrawal-only box and block rental deposits, transfers and unintended exits. Keep ordinary lobby storage available outside a rental session. Make abort safe to repeat.
   - **Verify** — Test all original party sizes, invalid lineups, cancellation, interrupted entry, unexpected warp, save and reload, full storage and a damaged backup. Never destroy the only valid party. Provide before and after snapshots for match finish, abort and checkout.
+  - **Result.** `HOST_CAP_EXHIBITION` (bit 7) opts in to LINEUP `0x0020` (188 bytes: side, ban, three picks, three zero bytes, v1 team), START `0x0021`, FINISH `0x0022` and ABORT `0x0023` (8 bytes each), with the new status 5 for a stale build or match ID. START checks both lineups against each other and the checked-in build (its 168 build bytes, not the name), then saves the pre-match party, bag, money and battle options in EWRAM and builds the three-pick parties with `PlazaCreate`. Session bytes 16–24 carry the match and stay zero outside one, so the E03 rows still hold. Saves during a match keep the pre-match party, and leaving the court ends the match before the usual recovery. The standalone ROM links none of it. Native save schema 0 is unchanged and no save is reset. `test/plaza_match_cases.h` defines the fixtures that `host_catalog.py --fixtures` writes.
 - [ ] **Sync 04 · D04 + E04** — Accept the party recovery cases and the draft-to-lineup format. Freeze the legal action, prompt, retry and outcome examples for round 05.
 
 ### Round 05 Battle decisions

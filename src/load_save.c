@@ -5,6 +5,9 @@
 #include "follower_npc.h"
 #include "item.h"
 #include "load_save.h"
+#if PLAZA_EXPORTS
+#include "plaza_exhibition.h"
+#endif
 #include "main.h"
 #include "overworld.h"
 #include "pokemon.h"
@@ -170,6 +173,18 @@ void ClearContinueGameWarpStatus2(void)
 void SavePlayerParty(void)
 {
     int i;
+#if PLAZA_EXPORTS
+    // During an exhibition the save keeps the pre-match party, never the temporary one.
+    u8 count;
+    const struct Pokemon *party = PlazaExhibitionSavedParty(&count);
+    if (party != NULL)
+    {
+        *GetSavedPlayerPartyCount() = count;
+        for (i = 0; i < PARTY_SIZE; i++)
+            SavePlayerPartyMon(i, (struct Pokemon *)&party[i]);
+        return;
+    }
+#endif
     *GetSavedPlayerPartyCount() = gPartiesCount[B_TRAINER_PLAYER];
 
     for (i = 0; i < PARTY_SIZE; i++)

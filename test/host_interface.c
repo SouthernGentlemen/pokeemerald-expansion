@@ -74,7 +74,7 @@ TEST("Host interface layout matches the agreed v1 regions and descriptor")
     EXPECT_EQ(gHostDescriptor.major, 1);
     EXPECT_EQ(gHostDescriptor.minor, 0);
     EXPECT_EQ(gHostDescriptor.regionCount, 8);
-    EXPECT_EQ(gHostDescriptor.caps, 75);
+    EXPECT_EQ(gHostDescriptor.caps, 203);
     EXPECT_EQ((u32)gHostDescriptor.mailbox, (u32)&gHostMailbox);
     EXPECT_EQ((u32)&gHostMailbox % 32, 0);
     EXPECT_EQ(gHostDescriptor.mailboxSize, 768);
@@ -101,7 +101,7 @@ TEST("Host interface header and an absent host leave every other byte unchanged"
 {
     static const u8 header[24] = {
         0x45, 0x58, 0x48, 0x31, 0x01, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00,
-        0x4b, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0xcb, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     };
     static EWRAM_DATA struct HostMailbox before = {0};
     ResetHost(0);

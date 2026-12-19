@@ -4,6 +4,7 @@
 #if HOST_INTERFACE || TESTING
 #include "host_catalog.h"
 #include "main.h"
+#include "plaza_exhibition.h"
 #include "plaza_transport.h"
 #include "pokemon_storage_system.h"
 #include "test_area.h"
@@ -41,7 +42,13 @@ ASSERT_FIELD(HostSession, x, 6);
 ASSERT_FIELD(HostSession, y, 8);
 ASSERT_FIELD(HostSession, plazaActive, 10);
 ASSERT_FIELD(HostSession, staged, 15);
-ASSERT_FIELD(HostSession, reserved, 16);
+ASSERT_FIELD(HostSession, exhibition, 16);
+ASSERT_FIELD(HostSession, mode, 17);
+ASSERT_FIELD(HostSession, localSide, 18);
+ASSERT_FIELD(HostSession, stagedMask, 19);
+ASSERT_FIELD(HostSession, matchId, 20);
+ASSERT_FIELD(HostSession, opponentCount, 24);
+ASSERT_FIELD(HostSession, reserved, 25);
 ASSERT_FIELD(HostAppearance, trainerLook, 4);
 ASSERT_FIELD(HostAppearance, graphicsId, 6);
 ASSERT_FIELD(HostAppearance, lookIndex, 8);
@@ -64,6 +71,7 @@ ASSERT_FIELD(HostDescriptor, regions, 36);
 ASSERT_FIELD(HostDescriptor, layoutSha256, 40);
 STATIC_ASSERT(sizeof(struct HostDescriptor) == 72, HostDescriptorSize);
 STATIC_ASSERT(PLAZA_WIRE_TEAM_SIZE <= HOST_COMMAND_PAYLOAD, HostTeamFitsCommand);
+STATIC_ASSERT(PLAZA_LINEUP_SIZE == 188 && PLAZA_LINEUP_SIZE <= HOST_COMMAND_PAYLOAD, HostLineupFitsCommand);
 
 EWRAM_DATA ALIGNED(32) struct HostMailbox gHostMailbox = {0};
 
@@ -108,6 +116,7 @@ void HostInterface_Init(void)
 {
     volatile struct HostMailbox *mb = MAILBOX;
     memset(&sHost, 0, sizeof(sHost));
+    memset(&gPlazaExhibition, 0, sizeof(gPlazaExhibition)); // A reset ends any match.
     ClearWords(&mb->header, sizeof(mb->header));
     ClearWords(&mb->reply, sizeof(mb->reply));
     ClearWords(&mb->session, sizeof(mb->session));
@@ -139,6 +148,34 @@ static enum HostStatus StageTeam(volatile struct HostMailbox *mb)
     sHost.team = team;
     sHost.staged = TRUE;
     return HOST_OK;
+}
+
+typedef u32 (*ExhibitionHandler)(const u8 *payload, u8 *reply, u16 *replyLen);
+
+// Exhibition commands work on a copy of the payload and stage their reply, so a
+// rejected command writes no reply byte and changes no party.
+static enum HostStatus Exhibition(volatile struct HostMailbox *mb, u32 caps, u16 len, u16 size,
+                                  ExhibitionHandler handler, u16 *replyLen)
+{
+    u8 payload[PLAZA_LINEUP_SIZE];
+    u8 reply[16] = {0};
+    u16 n = 0;
+    enum HostStatus status;
+
+    if (len != size)
+        return HOST_BAD_LENGTH;
+    if (!(caps & HOST_CAP_EXHIBITION))
+        return HOST_BAD_STATE;
+    for (u32 i = 0; i < size; i++)
+        payload[i] = mb->command.payload[i];
+    status = handler(payload, reply, &n);
+    if (status == HOST_OK)
+    {
+        for (u32 i = 0; i < n; i++)
+            mb->reply.payload[i] = reply[i];
+        *replyLen = n;
+    }
+    return status;
 }
 
 // The id and length are checked before any payload byte is read.
@@ -179,6 +216,18 @@ static void HandleCommand(volatile struct HostMailbox *mb, u32 seq, u32 caps)
             else
                 status = StageTeam(mb);
             break;
+        case HOST_CMD_LINEUP:
+            status = Exhibition(mb, caps, len, PLAZA_LINEUP_SIZE, PlazaExhibitionLineup, &replyLen);
+            break;
+        case HOST_CMD_START:
+            status = Exhibition(mb, caps, len, PLAZA_MATCH_SIZE, PlazaExhibitionStart, &replyLen);
+            break;
+        case HOST_CMD_FINISH:
+            status = Exhibition(mb, caps, len, PLAZA_MATCH_SIZE, PlazaExhibitionFinish, &replyLen);
+            break;
+        case HOST_CMD_ABORT:
+            status = Exhibition(mb, caps, len, PLAZA_MATCH_SIZE, PlazaExhibitionAbort, &replyLen);
+            break;
         default:
             status = HOST_BAD_ID;
             break;
@@ -213,6 +262,12 @@ static void WriteSession(volatile struct HostSession *s)
     s->partyCount = gPartiesCount[B_TRAINER_PLAYER];
     s->inBattle = gMain.inBattle;
     s->staged = sHost.staged;
+    s->exhibition = gPlazaExhibition.state;
+    s->mode = gPlazaExhibition.mode;
+    s->localSide = gPlazaExhibition.localSide;
+    s->stagedMask = gPlazaExhibition.staged;
+    s->matchId = gPlazaExhibition.matchId;
+    s->opponentCount = gPlazaExhibition.state == PLAZA_EXHIBITION_ACTIVE ? gPartiesCount[B_TRAINER_OPPONENT_A] : 0;
     s->seq = seq + 1;
 }
 

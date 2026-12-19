@@ -1,4 +1,8 @@
 #include "global.h"
+#include "plaza.h"
+#if PLAZA_EXPORTS
+#include "plaza_exhibition.h"
+#endif
 #include "config/save.h"
 #include "battle_pike.h"
 #include "battle_pyramid.h"
@@ -286,6 +290,10 @@ static void BuildStartMenuActions(void)
     if (PlazaActive())
     {
         AddStartMenuAction(MENU_ACTION_PLAYER);
+#if PLAZA_EXPORTS
+        // A match keeps its bag and party only in EWRAM, so it cannot be saved.
+        if (!PlazaExhibitionActive())
+#endif
         AddStartMenuAction(MENU_ACTION_SAVE);
         AddStartMenuAction(MENU_ACTION_OPTION);
         AddStartMenuAction(MENU_ACTION_EXIT);

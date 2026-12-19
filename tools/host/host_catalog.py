@@ -42,6 +42,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 LEDGER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plaza_ids.json")
 ROSTER_CASES = os.path.join(ROOT, "test", "plaza_roster_cases.h")
 EXHIBITION_CASES = os.path.join(ROOT, "test", "plaza_exhibition_cases.h")
+MATCH_CASES = os.path.join(ROOT, "test", "plaza_match_cases.h")
 MAGIC = b"EXPHOSTCAT-v1".ljust(16, b"\0")
 ROM_BASE = 0x08000000
 HEADER = struct.Struct("<16sHHHHI")
@@ -684,13 +685,13 @@ def apply_edit(team, slot, field, index, value):
             raise CatalogError(f"unknown roster field {field}")
 
 
-def exhibition_rows(macro, columns):
-    with open(EXHIBITION_CASES, encoding="utf-8") as fh:
+def exhibition_rows(macro, columns, path=EXHIBITION_CASES):
+    with open(path, encoding="utf-8") as fh:
         text = fh.read()
     body = re.search(rf"#define {macro}\(X\)((?:.*\\\n)*.*)", text)
     rows = re.findall(r"X\(([^)]*)\)", body.group(1)) if body else []
     if not rows:
-        raise CatalogError(f"no {macro} rows in {EXHIBITION_CASES}")
+        raise CatalogError(f"no {macro} rows in {path}")
     out = []
     for row in rows:
         values = [v.strip() for v in row.split(",")]
@@ -743,6 +744,125 @@ def exhibition_snapshots(files, catalog):
             "note": "seq is any stable even value; a reset clears the staged team"}
 
 
+MATCH_COMMANDS = {32: ("LINEUP", 0x0020), 33: ("START", 0x0021), 34: ("FINISH", 0x0022), 35: ("ABORT", 0x0023)}
+MATCH_STATUS = {0: "OK", 3: "bad state, nothing changed", 4: "invalid payload, nothing changed",
+                5: "stale build or match id, nothing changed"}
+MODES = {1: "duel", 2: "co-op", 3: "Plaza"}
+EMPTY_NAME = bytes([EOS] + [0] * 9)
+
+
+def match_fixtures(files, catalog, e):
+    """E04 command, reply and session regions that test/plaza_match.c checks against the engine."""
+    rentals = {r["id"]: r for r in catalog["rentals"]}
+    presets = {p["id"]: p for p in catalog["presets"]}
+    level = catalog["format"]["level"]
+    m = catalog["map"]
+    original = [{"species": "SPECIES_ZIGZAGOON", "level": 5}, {"species": "SPECIES_WURMPLE", "level": 5}]
+
+    def mons(ids):
+        return [{"rental": i, "species": rentals[i]["species"], "item": rentals[i]["template"]["item"],
+                 "level": level} for i in ids]
+
+    columns = ["battle", "cmd", "a", "b", "c", "d", "e", "f", "status", "len"] + [f"r{i}" for i in range(12)]
+    sides, active, snapshot_party = {}, None, {}
+    steps = []
+    for seq, row in enumerate(exhibition_rows("PLAZA_MATCH_STEPS", columns, MATCH_CASES), 1):
+        name, cmd = MATCH_COMMANDS[row["cmd"]]
+        if row["cmd"] == 32:
+            team = e.preset_wire(row["f"])
+            team[W_NAME:W_NAME + len(EMPTY_NAME)] = EMPTY_NAME
+            payload = bytes([row["a"], row["b"], row["c"], row["d"], row["e"], 0, 0, 0]) + bytes(team)
+            fields = {"side": row["a"], "ban": row["b"], "picks": [row["c"], row["d"], row["e"]], "preset": row["f"],
+                      "team": "preset with the empty name 0xFF + 9 zero bytes"}
+        else:
+            payload = struct.pack("<IBB2x", row["a"], row["b"], row["c"])
+            key = {33: "mode", 34: "outcome", 35: "reason"}[row["cmd"]]
+            fields = {"matchId": row["a"], key: row["b"]}
+            if row["cmd"] == 33:
+                fields["localSide"] = row["c"]
+        reply = bytes(row[f"r{i}"] for i in range(12))
+        if any(reply[row["len"]:]):
+            raise CatalogError(f"match step {row['case']} has reply bytes past its length")
+        command = bytearray(256)
+        struct.pack_into("<IHH", command, 0, seq, cmd, len(payload))
+        command[8:8 + len(payload)] = payload
+        region = bytearray(160)
+        struct.pack_into("<IHHHH", region, 0, seq, cmd, row["status"], row["len"], 0)
+        region[12:24] = reply
+        files[f"cmd_{row['case']}.bin"] = bytes(command)
+        files[f"reply_{row['case']}.bin"] = bytes(region)
+        if row["status"] == 0 and row["cmd"] == 32:
+            sides[row["a"]] = [presets[row["f"]]["rentals"][i] for i in fields["picks"]]
+        elif row["status"] == 0 and row["cmd"] == 33:
+            active = (sides[row["c"]], sides[row["c"] ^ 1])
+        elif row["status"] == 0:
+            active = None
+        snapshot_party[seq] = active
+        steps.append({"case": row["case"], "seq": seq, "command": name, "id": cmd, "len": len(payload),
+                      "fields": fields, "inBattle": row["battle"], "status": row["status"],
+                      "statusMeaning": MATCH_STATUS[row["status"]], "replyLen": row["len"],
+                      "reply": list(reply[:row["len"]]), "file": f"cmd_{row['case']}.bin",
+                      "replyFile": f"reply_{row['case']}.bin"})
+
+    # The header region with HOST_CAP_EXHIBITION: caps 203 replaces the E02 header.bin's 75.
+    files["header.bin"] = struct.pack("<IHHIIII", 0x31485845, 1, 0, 768, 203, 1, 0)
+    atlas = presets[0]["rentals"]
+    sessions = []
+    for row in exhibition_rows("PLAZA_MATCH_SESSIONS", ["after", "plazaActive", "plazaDirty", "checkInCount",
+                                                        "partyCount", "inBattle", "staged", "exhibition", "mode",
+                                                        "localSide", "stagedMask", "matchId", "opponentCount"],
+                               MATCH_CASES):
+        b = bytearray(128)
+        struct.pack_into("<IBBhhBBBBBBBBBBIB", b, 0, 2, m["group"], m["num"], 15, 16, row["plazaActive"],
+                         row["plazaDirty"], row["checkInCount"], row["partyCount"], row["inBattle"], row["staged"],
+                         row["exhibition"], row["mode"], row["localSide"], row["stagedMask"], row["matchId"],
+                         row["opponentCount"])
+        name = f"match_{row['case']}.bin"
+        files[name] = bytes(b)
+        lineup = snapshot_party[row["after"]]
+        sessions.append({**row, "file": name, "seq": 2, "x": 15, "y": 16, "afterStep": steps[row["after"] - 1]["case"],
+                         "party": mons(lineup[0] if lineup else atlas), "opponents": mons(lineup[1]) if lineup else [],
+                         "checkIn": original})
+
+    recovery = [
+        {"case": "cancel_before_start", "test": "Plaza match recovery: cancelling or resetting before START clears the lineups",
+         "from": "two lineups staged", "action": "ABORT matchId 0", "reply": "OK, restored 0",
+         "after": "lineups cleared; START gives 3; six rentals and two originals unchanged"},
+        {"case": "reset_before_start", "test": "Plaza match recovery: cancelling or resetting before START clears the lineups",
+         "from": "two lineups staged", "action": "reset", "after": "nothing staged; the host resends nothing older than the boot"},
+        {"case": "leave_court_staged", "test": "Plaza match recovery: cancelling or resetting before START clears the lineups",
+         "from": "a lineup staged", "action": "walk to a lobby row", "after": "lineup cleared, then the E03 abort_return checkout"},
+        {"case": "save_reset_court", "test": "Plaza match recovery: a save during a match keeps the six rentals for either reset row",
+         "from": "match active, saved", "action": "reset on a court row",
+         "after": "abort_resume: six rentals and two originals on the court; the save never held the temporary party"},
+        {"case": "save_reset_lobby", "test": "Plaza match recovery: a save during a match keeps the six rentals for either reset row",
+         "from": "match active, saved", "action": "reset on a lobby row", "after": "abort_return: both originals, box empty"},
+        {"case": "warp_lobby", "test": "Plaza match recovery: leaving the court mid-match restores the rentals, then the originals",
+         "from": "match active", "action": "unexpected warp to a lobby row",
+         "after": "six rentals restored, then checkout: both originals, box empty, no opponents; FINISH 3, ABORT OK"},
+        {"case": "warp_off_map", "test": "Plaza match recovery: leaving the court mid-match restores the rentals, then the originals",
+         "from": "match active", "action": "unexpected warp to another map", "after": "as warp_lobby"},
+        {"case": "damaged_snapshot", "test": "Plaza match recovery: a damaged snapshot rebuilds the checked-in build",
+         "from": "match active, pre-match copy damaged", "action": "FINISH",
+         "after": "OK; the six Atlas rentals rebuilt from the checked-in build; saves keep the live party"},
+        {"case": "damaged_box", "test": "Plaza match commands need the exhibition capability, a check-in, the court and a safe box",
+         "from": "lineups staged, box checksum damaged", "action": "START",
+         "after": "3; the party and box are unchanged and checkout refuses until the box is safe"},
+        {"case": "full_storage", "test": "Plaza match with full storage leaks no rental to the PC",
+         "from": "all 14 boxes full", "action": "match, FINISH, match, ABORT, checkout",
+         "after": "boxes byte-identical; CopyMonToPC refuses during the match"},
+        {"case": "party_sizes", "test": "Plaza match keeps every original party size through finish, abort and checkout",
+         "from": "1 to 6 originals", "action": "match, FINISH, match, ABORT, checkout", "after": "originals byte-identical"},
+        {"case": "inventory", "test": "Plaza match puts back the bag, money and battle options",
+         "from": "bag, money and options changed during the match", "action": "FINISH or ABORT", "after": "all restored"},
+    ]
+    return {"source": "test/plaza_match_cases.h", "start": "E03 start row: Atlas staged and checked in at (15, 16)",
+            "sides": {"0": "host (Atlas, preset 0)", "1": "guest (Nova, preset 1)"},
+            "commands": {v[0]: v[1] for v in MATCH_COMMANDS.values()}, "status": MATCH_STATUS, "modes": MODES,
+            "capability": 1 << 7, "steps": steps, "session": sessions, "recovery": recovery,
+            "note": "steps use seq 1..n after one reset; session seq is any stable even value"}
+
+
 def write_fixtures(out, catalog, e, k):
     os.makedirs(out, exist_ok=True)
     files, cases = {}, []
@@ -778,6 +898,7 @@ def write_fixtures(out, catalog, e, k):
     files["plaza_save_edited.bin"] = bytes(save)
 
     snapshots = exhibition_snapshots(files, catalog)
+    match = match_fixtures(files, catalog, e)
 
     digests = {}
     for n, b in files.items():
@@ -802,6 +923,7 @@ def write_fixtures(out, catalog, e, k):
             "note": "test/plaza_catalog.c builds this save, writes it to flash, reloads it and checks this FNV-1a",
         },
         "snapshots": snapshots,
+        "match": match,
         "digests": digests,
     }
     with open(os.path.join(out, "fixtures.json"), "w", encoding="utf-8") as fh:

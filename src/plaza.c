@@ -10,6 +10,7 @@
 #include "constants/hold_effects.h"
 #if PLAZA_EXPORTS
 #include "host_catalog.h"
+#include "plaza_exhibition.h"
 #endif
 
 // Champions OU Reg M-C sample cores, adapted for level 100 singles.
@@ -279,6 +280,11 @@ void PlazaRecover(void)
 {
     if (!PlazaActive())
         return;
+#if PLAZA_EXPORTS
+    // A match on the court keeps its temporary party; anywhere else it ends first.
+    if (PlazaExhibitionHold(InHall() && gSaveBlock1Ptr->pos.y < PLAZA_LOBBY_Y))
+        return;
+#endif
     if (!InHall() || gSaveBlock1Ptr->pos.y >= PLAZA_LOBBY_Y || !PLAZA.active || COUNT != PARTY_SIZE)
     {
         PlazaCheckOut();
@@ -302,3 +308,6 @@ void PlazaGate(void)
 }
 
 #include "plaza_menu.h"
+#if PLAZA_EXPORTS
+#include "plaza_match.h"
+#endif
