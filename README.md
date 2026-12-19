@@ -1,5 +1,7 @@
 # About `pokeemerald-expansion`
 
+**Agent work** · [Expansion separation checklist](#expansion-separation-checklist) · Work only in this repository and sync with the other agent after each round.
+
 ![Gif that shows debugging functionality that is unique to pokeemerald-expansion such as rerolling Trainer ID, Cheat Start, PC from Debug Menu, Debug PC Fill, Pokémon Sprite Visualizer, Debug Warp to Map, and Battle Debug Menu](https://github.com/user-attachments/assets/cf9dfbee-4c6b-4bca-8e0a-07f116ef891c) ![Gif that shows overworld functionality that is unique to pokeemerald-expansion such as indoor running, BW2 style map popups, overworld followers, DNA Splicers, Gen 1 style fishing, OW Item descriptions, Quick Run from Battle, Use Last Ball, Wild Double Battles, and Catch from EXP](https://github.com/user-attachments/assets/383af243-0904-4d41-bced-721492fbc48e) ![Gif that shows off a number of modern Pokémon battle mechanics happening in the pokeemerald-expansion engine: 2 vs 1 battles, modern Pokémon, items, moves, abilities, fully customizable opponents and partners, Trainer Slides, and generational gimmicks](https://github.com/user-attachments/assets/50c576bc-415e-4d66-a38f-ad712f3316be)
 
 <!-- If you want to re-record or change these gifs, here are some notes that I used: https://files.catbox.moe/05001g.md -->
@@ -51,3 +53,122 @@ If you are looking to [report a bug](CONTRIBUTING.md#Bug-Report), [open a pull r
 [![](https://dcbadge.limes.pink/api/server/6CzjAG6GZk)](https://discord.gg/6CzjAG6GZk)
 
 Our community uses the [ROM Hacking Hideout (RHH) Discord server](https://discord.gg/6CzjAG6GZk) to communicate and organize. Most of our discussions take place there, and we welcome anybody to join us!
+
+## Expansion separation checklist
+
+**Planned work for the Expansion agent.** Own the game rules, native saves, battle controls, timing and presentation. The finish line is a standalone cartridge and an optional host-enabled cartridge built entirely from this fork.
+
+### How the two agents work
+
+**Codex owns D01–D09 in Deploy. Claude Code owns E01–E09 in Expansion, including E02.** Either agent can request the next handoff. Resume the assigned agent in its own repository only after the previous sync is agreed.
+
+1. **Stay in this repository.** Work only in `pokeemerald-expansion`. Use the fork’s build and test tools plus the agreed fixtures. Keep browser accounts, WebSockets, Cloudflare and NPC agent policy outside the engine. Do not submit fork work to RHH. Never inspect, edit, commit or run commands in the other agent’s working tree. Send interface questions and failing examples through the handoff.
+
+2. **Run one pair at a time.** Start D01 and E01 together. For later rounds use the last accepted revision and fixtures. Each side can finish its local task without waiting for the other side’s in-progress code. The table shows both assignments for coordination. Check off only the local task here after its checks pass.
+
+3. **Stop at every sync.** Meet the Deploy agent in the coordinating conversation, directly or through the owner. Exchange the handoff below. Compare results, resolve mismatches in the owning repo and agree on both next tasks. Each agent checks the sync in its own README only after both acknowledge the same inputs. A blocker keeps the pair in this round.
+
+4. **Keep the work local.** Share approved revision or artifact references and small synthetic fixtures. Exclude credentials, personal saves and ROM binaries from messages. A sync does not authorize publishing, pushing, resetting saves or deploying.
+
+**Handoff template**
+
+```text
+Round / local task / repository / exact revision
+What changed / interface version / artifact or fixture reference and digest
+Checks run / results / deviations from the agreed examples
+Blockers / owner / smallest reproducing input
+Next pair / accepted inputs / changes both agents agree to
+HOLD or AGREED / both acknowledgements
+```
+
+### Parallel assignments
+
+| Round | Deploy agent | Expansion agent |
+| --- | --- | --- |
+| [01](#round-01-baseline-and-isolation) | D01 · Reconcile Plaza and main, isolate builds | E01 · Baseline native behavior and propose the interface |
+| [02](#round-02-rom-interface) | D02 · Validate the manifest and World protocol | E02 · Build the optional ROM interface |
+| [03](#round-03-game-catalog-and-saves) | D03 · Read E02 and stage catalog imports | E03 · Export the game catalog and save schema |
+| [04](#round-04-party-safety-and-drafting) | D04 · Wire E03 into drafts, appearance and NPCs | E04 · Own party safety and exhibition setup |
+| [05](#round-05-battle-decisions) | D05 · Build the client with prompt fixtures | E05 · Implement native controllers and legal actions |
+| [06](#round-06-match-integration-and-timing) | D06 · Run E05 matches and stage speed controls | E06 · Implement frame scheduling and counters |
+| [07](#round-07-menus-and-controls) | D07 · Test E06 timing and prepare account UI | E07 · Add native menu and portrait hooks |
+| [08](#round-08-remove-the-old-integration) | D08 · Package E07 and retire injected code | E08 · Finalize native tests and freeze the candidate |
+| [09](#round-09-release-rehearsal) | D09 · Rehearse the frozen release locally | E09 · Rebuild and verify the frozen candidate |
+
+### Shared interface decisions
+
+Expansion produces a versioned manifest and compiled game data. Deploy verifies the ROM digest and reads declared fields. The manifest describes capabilities, memory ranges, field directions, catalog IDs and the native save schema. The browser and World negotiate a separate network protocol version. A native save can survive a compatible rebuild. An emulator checkpoint requires the exact ROM.
+
+Use the last working integration until the replacement passes the same tests. Develop the new host interface separately so the old source patches never run on a host-enabled ROM. Keep the existing level-100 singles format, six rentals, one opposing ban and three ordered picks with the lead first. Only a separate product decision changes those rules.
+
+### Round 01 Baseline and isolation
+
+- [ ] **E01 — Capture native behavior and propose the interface**
+  - Use the fork’s Plaza branch as the native baseline. Map the entry points in `src/plaza.c`, `src/overworld.c`, `src/start_menu.c`, `src/test_area.c`, battle controllers and the save structures. Record ROM size and available working memory for the proposed changes.
+  - Propose a default standalone build and an optional host-enabled build. Specify a versioned manifest, mailbox discovery, field directions, size, byte order, capabilities and fixture bytes. Keep pacing counters separate from appearance and arena state.
+  - **Verify** — Build the default ROM with `make -j8`. Run `make -j8 check TESTS="Test area"`, then repeat with `TESTS="SaveBlock"` and `TESTS="PokemonStorage"`. Supply baseline results, a layout proposal and examples of a normal party, a checked-in party and a saved custom team.
+- [ ] **Sync 01 · D01 + E01** — Freeze the two baseline revisions and test results. Agree on artifact delivery, the v1 manifest fields, byte layout and fixture format for round 02.
+
+### Round 02 ROM interface
+
+- [ ] **E02 — Produce the optional host interface**
+  - Add a fork-owned build option and a small native host interface. Generate its layout description from compiled definitions. Export an artifact with ROM digest, interface version, capabilities, region sizes, offsets and permitted operations. Give the interface a distinct identifier so legacy readers cannot bind to it.
+  - Use a bounded command region and coherent state snapshots with sequence numbers. Validate command lengths and identifiers before reading their payloads. Make host-dependent features opt in. Preserve normal cartridge behavior when no host is present.
+  - **Verify** — Build both variants from a clean fork checkout. Assert offsets, alignment, total size and non-overlap. Test malformed and repeated commands. Provide the E02 host artifact plus sample field state and expected replies.
+- [ ] **Sync 02 · D02 + E02** — Match writer and reader against the same valid and invalid buffers. Record the accepted layout digest and agree on catalog fields, stable IDs and save compatibility examples.
+
+### Round 03 Game catalog and saves
+
+- [ ] **E03 — Export authoritative game data and native save compatibility**
+  - Generate a catalog from the same definitions used by `src/plaza.c`, `src/data/trainer_looks.h` and the map and species data. Include stable IDs, names, asset mapping, matched portraits, types, map bounds, rental presets, legal build constraints and battle format limits.
+  - Separate `include/plaza.h` save structures from transport records. Supply explicit pack and unpack functions and declare a native save schema version. Keep existing IDs stable when lists are reordered. Record incompatible changes for a fresh namespace decision.
+  - **Verify** — Round-trip edited teams through save and reload. Compare every preset and paired look with the catalog. Include positive and negative roster fixtures, especially duplicate moves, unsupported abilities, bad items, EV or IV limits and allowed duplicates across slots.
+- [ ] **Sync 03 · D03 + E03** — Compare decoded rosters, map bounds, appearance IDs and save versions. Agree on exhibition start, finish and abort examples, including expected party snapshots.
+
+### Round 04 Party safety and drafting
+
+- [ ] **E04 — Own temporary parties and recovery**
+  - Implement a native exhibition lifecycle for duel, co-op and Plaza. Validate both sides fully before changing parties. Build temporary teams through engine functions. Preserve the complete pre-match party, battle options and inventory. Keep temporary battles separate from the persistent Check-in Box.
+  - Restore the six rentals after a Plaza match. Restore the adventure party only at checkout or emergency recovery. Protect the withdrawal-only box and block rental deposits, transfers and unintended exits. Keep ordinary lobby storage available outside a rental session. Make abort safe to repeat.
+  - **Verify** — Test all original party sizes, invalid lineups, cancellation, interrupted entry, unexpected warp, save and reload, full storage and a damaged backup. Never destroy the only valid party. Provide before and after snapshots for match finish, abort and checkout.
+- [ ] **Sync 04 · D04 + E04** — Accept the party recovery cases and the draft-to-lineup format. Freeze the legal action, prompt, retry and outcome examples for round 05.
+
+### Round 05 Battle decisions
+
+- [ ] **E05 — Implement native battle decisions**
+  - Move exhibition rules into the engine’s battle setup, utility, script and controller code. Cover obedience, experience, affection, battle style, trainer identity, co-op opponents, allowed gimmicks and target selection. Scope overrides to exhibition matches.
+  - Enumerate legal actions from the actual battle state. Include moves, switches, forced replacements, Struggle, Mega and Z actions. Accept each valid seat and request ID once. Expose public hints separately from hidden battle data. Use this same start path for automated scenarios.
+  - **Verify** — Run native battle tests for trapping, fainting, pivots, disabled moves, overlapping inputs, invalid or stale choices and both gimmicks. Confirm ordinary story battles retain their rules. Provide deterministic action and outcome traces for all three formats.
+- [ ] **Sync 05 · D05 + E05** — Compare action traces through a forced switch, a gimmick and a stale reply. Agree on speed requests, telemetry fields and fallback behavior.
+
+### Round 06 Match integration and timing
+
+- [ ] **E06 — Own frame scheduling and performance counters**
+  - Implement optional speed requests in `src/main.c` and sprite scheduling in `src/sprite.c`. Use the agreed pacing examples. Keep hardware VBlank, fades, input processing, audio timing and callback transitions safe. Report passes, VBlanks and completed updates through the declared interface.
+  - Preserve default standalone speed and agreed limits during shared battles. Accept only supported speed values. Keep the host’s requested speed separate from the engine’s actual completed steps.
+  - **Verify** — Measure 1×, 2×, 4× and 8× across movement, tile transitions, menus, hardware fades and battle entry. Test counter wraparound, L-button sequences and reset. Assert that timing changes never write to the look, arena or opponent fields.
+- [ ] **Sync 06 · D06 + E06** — Accept match completion and disconnect evidence. Agree on platform menu actions, identity, dialog replies and cancellation cases.
+
+### Round 07 Menus and controls
+
+- [ ] **E07 — Provide native menu and presentation hooks**
+  - Add optional title, main-menu, start-menu, trainer ID and dialog hooks in the fork. Support bounded text, confirmation, input, cancellation and return to the native save flow. Leave account providers, network calls and credentials outside the ROM.
+  - Keep the standalone title, native SAVE and random trainer ID available. Show host-specific actions and the Shared world guide line only when the host offers them. Use the same approved appearance for walking sprites, trainer cards, battle portraits and remote trainer presentation.
+  - **Verify** — Test first boot, continue, missing host, rejected and canceled actions, full menus, canceled save and every paired portrait. Verify that a standalone build cannot wait forever for a host reply. Supply E07 with complete dialog transcripts.
+- [ ] **Sync 07 · D07 + E07** — Compare pacing results and menu transcripts. Freeze the complete browser build interface and identify the Expansion candidate for integration.
+
+### Round 08 Remove the old integration
+
+- [ ] **E08 — Finish native tests and remove obsolete paths**
+  - Move any remaining native scenario setup into the fork’s test targets. Exercise the same exhibition API as normal play with deterministic seeds. Keep test automation out of the shipping ROM. Verify that neither build needs a Deploy checkout.
+  - Check references to the old EV editor and new-game Box 1 test team. Remove superseded editor code after replacing its tests. Preserve the existing team unless the owner confirms it is a development fixture. Document the chosen behavior, build flags, interface, catalog and save schema in this repo.
+  - **Verify** — Build both variants and run `make -j8 check`. Compare ROM and working-memory budgets with E01. Supply the candidate revision, digests, native test results, reproducible scenarios and any intentional save incompatibility. Freeze this candidate for round 09.
+- [ ] **Sync 08 · D08 + E08** — Compare the packaged build with the native candidate. Name the exact Expansion revision, Deploy revision, artifact digests and save namespace for the final rehearsal.
+
+### Round 09 Release rehearsal
+
+- [ ] **E09 — Verify the frozen fork candidate independently**
+  - Rebuild the accepted E08 revision from a clean checkout using the recorded configuration. Compare ROM, catalog, interface and native save versions with the handoff. Run the standalone and host-enabled smoke suites without a browser or Deploy checkout.
+  - Replay the accepted presentation, battle, pacing and recovery traces. Confirm that a failed match restores the exact prior party, checkout returns the adventure team, ordinary storage stays usable and a new save reloads on the same build.
+  - **Verify** — Report the revision, hashes, toolchain, test totals and a known compatible fallback revision. Record any difference as a blocker against the frozen pair. Keep all corrective work in this fork.
+- [ ] **Sync 09 · D09 + E09** — Compare results for that exact pair. Record ready or blocked, remaining defects and a tested rollback pair. Any changed candidate needs another joint check.
