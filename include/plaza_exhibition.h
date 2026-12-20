@@ -3,6 +3,8 @@
 
 #include "plaza_transport.h"
 
+struct Trainer;
+
 // Native exhibition lifecycle, E04. A match runs inside a Plaza check-in: the
 // six rentals are in the party and the originals are in the Check-in Box. Each
 // side sends a LINEUP (its locked six-rental build, the opponent slot it bans
@@ -70,10 +72,74 @@ struct PlazaLineup
     u8 ban, picks[PLAZA_PICKS];
 };
 
+// E05 battle decisions (HOST_CAP_BATTLE, bit 4). Seats are absolute sides;
+// battle slots 0-2 follow LINEUP pick order with the lead at 0.
+#define PLAZA_LEGAL_MAX 16
+#define PLAZA_LEGAL_SIZE 12  // LEGAL: matchId u32, requestId u32, seat u8, pad u8[3]
+#define PLAZA_ACTION_SIZE 16 // ACTION: matchId u32, requestId u32, seat, type, arg, target, pad u8[4]
+
+enum PlazaPromptKind
+{
+    PLAZA_PROMPT_NONE,
+    PLAZA_PROMPT_ACTION,
+    PLAZA_PROMPT_REPLACE,
+};
+
+#define PLAZA_PROMPT_MEGA    (1 << 0)
+#define PLAZA_PROMPT_Z       (1 << 1)
+#define PLAZA_PROMPT_TRAPPED (1 << 2)
+
+enum PlazaChoice
+{
+    PLAZA_CHOICE_NONE,
+    PLAZA_CHOICE_MOVE,
+    PLAZA_CHOICE_MEGA,
+    PLAZA_CHOICE_Z,
+    PLAZA_CHOICE_SWITCH,
+    PLAZA_CHOICE_STRUGGLE,
+    PLAZA_CHOICE_FORFEIT, // never listed
+    PLAZA_CHOICE_COUNT,
+};
+
+enum PlazaEndReason
+{
+    PLAZA_END_NONE,
+    PLAZA_END_KNOCKOUT,
+    PLAZA_END_FORFEIT,
+};
+
+enum PlazaBattlePhase
+{
+    PLAZA_BATTLE_NONE,    // no battle for this match (caps without bit 4, or before START)
+    PLAZA_BATTLE_PENDING, // START accepted with bit 4; the field starts it when the player is free
+    PLAZA_BATTLE_RUNNING, // from the start transition until the battle returns
+    PLAZA_BATTLE_DONE,    // the outcome is recorded
+};
+
+struct PlazaPrompt
+{
+    u32 requestId;          // 0 while no prompt is open
+    u8 kind, count, flags, active;
+    u8 waiting;             // the engine asked this seat and no ID is assigned yet
+    u8 battler, choice, arg; // the accepted choice, kept for the engine's follow-up request
+    u8 legal[PLAZA_LEGAL_MAX][2];
+};
+
+struct PlazaBattle
+{
+    u8 phase, outcome, remaining[PLAZA_SIDES];
+    u8 endReason, forfeitSide, pad[2];
+    u16 turns, reserved;
+    u32 lastRequestId;
+    u32 lastAccepted[PLAZA_SIDES];
+    struct PlazaPrompt prompts[PLAZA_SIDES];
+};
+
 struct PlazaExhibition
 {
     u8 state, mode, localSide, staged; // staged: bit per side
     u32 matchId;
+    struct PlazaBattle battle;
     struct PlazaLineup sides[PLAZA_SIDES];
     // The pre-match state, checked by `checksum` before it is put back.
     struct Pokemon party[PARTY_SIZE];
@@ -99,6 +165,22 @@ u32 PlazaExhibitionChecksum(void);
 bool32 PlazaExhibitionActive(void);
 bool32 PlazaExhibitionHold(bool32 onCourt);
 const struct Pokemon *PlazaExhibitionSavedParty(u8 *count);
+
+// E05. The host caps negotiated for the command being handled (host_interface.c sets them).
+void PlazaExhibitionSetCaps(u32 caps);
+u32 PlazaExhibitionLegal(const u8 *payload, u8 *reply, u16 *replyLen);
+u32 PlazaExhibitionAction(const u8 *payload, u8 *reply, u16 *replyLen);
+
+// The one battle start path, for the field and for automated scenarios: set the
+// battle up and return through `after` once the outcome is recorded.
+bool32 PlazaExhibitionBattlePending(void);
+void PlazaExhibitionPrepareBattle(MainCallback after);
+void PlazaExhibitionStartFieldBattle(void);
+// TRUE only inside an exhibition battle: every engine override checks this.
+bool32 PlazaBattleActive(void);
+// Controllers hand the three choice requests of a host seat to the exhibition.
+bool32 PlazaBattleTakeCommand(u32 battler);
+const struct Trainer *PlazaBattleTrainer(void);
 #endif
 
 #endif // GUARD_PLAZA_EXHIBITION_H

@@ -48,7 +48,16 @@ ASSERT_FIELD(HostSession, localSide, 18);
 ASSERT_FIELD(HostSession, stagedMask, 19);
 ASSERT_FIELD(HostSession, matchId, 20);
 ASSERT_FIELD(HostSession, opponentCount, 24);
-ASSERT_FIELD(HostSession, reserved, 25);
+ASSERT_FIELD(HostSession, pad, 25);
+ASSERT_FIELD(HostSession, prompts, 28);
+STATIC_ASSERT(sizeof(struct HostPrompt) == 8, HostPromptSize);
+ASSERT_FIELD(HostSession, lastAccepted, 44);
+ASSERT_FIELD(HostSession, outcome, 52);
+ASSERT_FIELD(HostSession, remaining, 53);
+ASSERT_FIELD(HostSession, endReason, 55);
+ASSERT_FIELD(HostSession, turns, 56);
+ASSERT_FIELD(HostSession, lastRequestId, 60);
+ASSERT_FIELD(HostSession, reserved, 64);
 ASSERT_FIELD(HostAppearance, trainerLook, 4);
 ASSERT_FIELD(HostAppearance, graphicsId, 6);
 ASSERT_FIELD(HostAppearance, lookIndex, 8);
@@ -72,6 +81,7 @@ ASSERT_FIELD(HostDescriptor, layoutSha256, 40);
 STATIC_ASSERT(sizeof(struct HostDescriptor) == 72, HostDescriptorSize);
 STATIC_ASSERT(PLAZA_WIRE_TEAM_SIZE <= HOST_COMMAND_PAYLOAD, HostTeamFitsCommand);
 STATIC_ASSERT(PLAZA_LINEUP_SIZE == 188 && PLAZA_LINEUP_SIZE <= HOST_COMMAND_PAYLOAD, HostLineupFitsCommand);
+STATIC_ASSERT(16 + 4 * PLAZA_LEGAL_MAX <= HOST_REPLY_PAYLOAD, HostLegalFitsReply);
 
 EWRAM_DATA ALIGNED(32) struct HostMailbox gHostMailbox = {0};
 
@@ -154,20 +164,21 @@ typedef u32 (*ExhibitionHandler)(const u8 *payload, u8 *reply, u16 *replyLen);
 
 // Exhibition commands work on a copy of the payload and stage their reply, so a
 // rejected command writes no reply byte and changes no party.
-static enum HostStatus Exhibition(volatile struct HostMailbox *mb, u32 caps, u16 len, u16 size,
+static enum HostStatus Exhibition(volatile struct HostMailbox *mb, u32 caps, u32 need, u16 len, u16 size,
                                   ExhibitionHandler handler, u16 *replyLen)
 {
     u8 payload[PLAZA_LINEUP_SIZE];
-    u8 reply[16] = {0};
+    u8 reply[HOST_REPLY_PAYLOAD] = {0};
     u16 n = 0;
     enum HostStatus status;
 
     if (len != size)
         return HOST_BAD_LENGTH;
-    if (!(caps & HOST_CAP_EXHIBITION))
+    if ((caps & need) != need)
         return HOST_BAD_STATE;
     for (u32 i = 0; i < size; i++)
         payload[i] = mb->command.payload[i];
+    PlazaExhibitionSetCaps(caps);
     status = handler(payload, reply, &n);
     if (status == HOST_OK)
     {
@@ -217,16 +228,22 @@ static void HandleCommand(volatile struct HostMailbox *mb, u32 seq, u32 caps)
                 status = StageTeam(mb);
             break;
         case HOST_CMD_LINEUP:
-            status = Exhibition(mb, caps, len, PLAZA_LINEUP_SIZE, PlazaExhibitionLineup, &replyLen);
+            status = Exhibition(mb, caps, HOST_CAP_EXHIBITION, len, PLAZA_LINEUP_SIZE, PlazaExhibitionLineup, &replyLen);
             break;
         case HOST_CMD_START:
-            status = Exhibition(mb, caps, len, PLAZA_MATCH_SIZE, PlazaExhibitionStart, &replyLen);
+            status = Exhibition(mb, caps, HOST_CAP_EXHIBITION, len, PLAZA_MATCH_SIZE, PlazaExhibitionStart, &replyLen);
             break;
         case HOST_CMD_FINISH:
-            status = Exhibition(mb, caps, len, PLAZA_MATCH_SIZE, PlazaExhibitionFinish, &replyLen);
+            status = Exhibition(mb, caps, HOST_CAP_EXHIBITION, len, PLAZA_MATCH_SIZE, PlazaExhibitionFinish, &replyLen);
             break;
         case HOST_CMD_ABORT:
-            status = Exhibition(mb, caps, len, PLAZA_MATCH_SIZE, PlazaExhibitionAbort, &replyLen);
+            status = Exhibition(mb, caps, HOST_CAP_EXHIBITION, len, PLAZA_MATCH_SIZE, PlazaExhibitionAbort, &replyLen);
+            break;
+        case HOST_CMD_LEGAL:
+            status = Exhibition(mb, caps, HOST_CAP_BATTLE, len, PLAZA_LEGAL_SIZE, PlazaExhibitionLegal, &replyLen);
+            break;
+        case HOST_CMD_ACTION:
+            status = Exhibition(mb, caps, HOST_CAP_BATTLE, len, PLAZA_ACTION_SIZE, PlazaExhibitionAction, &replyLen);
             break;
         default:
             status = HOST_BAD_ID;
@@ -268,6 +285,26 @@ static void WriteSession(volatile struct HostSession *s)
     s->stagedMask = gPlazaExhibition.staged;
     s->matchId = gPlazaExhibition.matchId;
     s->opponentCount = gPlazaExhibition.state == PLAZA_EXHIBITION_ACTIVE ? gPartiesCount[B_TRAINER_OPPONENT_A] : 0;
+    // The battle record is all zero unless a bit-4 match has started its battle.
+    const struct PlazaBattle *b = &gPlazaExhibition.battle;
+    for (u32 seat = 0; seat < PLAZA_SIDES; seat++)
+    {
+        const struct PlazaPrompt *p = &b->prompts[seat];
+        bool32 open = p->requestId != 0;
+        s->prompts[seat].requestId = p->requestId;
+        s->prompts[seat].kind = open ? p->kind : 0;
+        s->prompts[seat].count = open ? p->count : 0;
+        s->prompts[seat].flags = open ? p->flags : 0;
+        s->prompts[seat].active = open ? p->active : 0;
+        s->lastAccepted[seat] = b->lastAccepted[seat];
+        s->remaining[seat] = b->outcome ? b->remaining[seat] : 0;
+    }
+    // Bytes 52-63 appear once the battle has ended.
+    s->outcome = b->outcome;
+    s->endReason = b->outcome ? b->endReason : 0;
+    s->turns = b->outcome ? b->turns : 0;
+    s->pad2 = 0;
+    s->lastRequestId = b->outcome ? b->lastRequestId : 0;
     s->seq = seq + 1;
 }
 

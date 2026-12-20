@@ -5,8 +5,15 @@
 #include "plaza_exhibition.h"
 
 EWRAM_DATA struct PlazaExhibition gPlazaExhibition = {0};
+static EWRAM_DATA u32 sCaps = 0; // the caps negotiated for the command being handled
 #define EX (gPlazaExhibition)
 #define BOTH_SIDES ((1 << PLAZA_SIDES) - 1)
+#define BATTLE_RULES (sCaps & HOST_CAP_BATTLE)
+
+void PlazaExhibitionSetCaps(u32 caps)
+{
+    sCaps = caps;
+}
 
 static u32 ReadU32(const u8 *b)
 {
@@ -178,6 +185,10 @@ u32 PlazaExhibitionStart(const u8 *p, u8 *reply, u16 *replyLen)
     EX.mode = mode;
     EX.localSide = local;
     EX.state = PLAZA_EXHIBITION_ACTIVE;
+    memset(&EX.battle, 0, sizeof(EX.battle));
+    // With bit 4 the engine runs the battle itself as soon as the player is free.
+    if (BATTLE_RULES)
+        EX.battle.phase = PLAZA_BATTLE_PENDING;
     BuildParty(B_TRAINER_PLAYER, &EX.sides[local]);
     ZeroEnemyPartyMons();
     BuildParty(B_TRAINER_OPPONENT_A, &EX.sides[local ^ 1]);
@@ -202,8 +213,13 @@ u32 PlazaExhibitionFinish(const u8 *p, u8 *reply, u16 *replyLen)
         return HOST_INVALID;
     if (EX.state != PLAZA_EXHIBITION_ACTIVE || !Ready())
         return HOST_BAD_STATE;
+    // Bit 4: only a recorded outcome can be finished; an unplayed match ends through ABORT.
+    if (BATTLE_RULES && EX.battle.phase != PLAZA_BATTLE_DONE)
+        return HOST_BAD_STATE;
     if (matchId != EX.matchId)
         return HOST_STALE;
+    if (BATTLE_RULES && outcome != EX.battle.outcome)
+        return HOST_INVALID;
     Restore();
     WriteU32(reply, matchId);
     reply[4] = outcome;
@@ -221,7 +237,7 @@ u32 PlazaExhibitionAbort(const u8 *p, u8 *reply, u16 *replyLen)
 
     if (reason == PLAZA_ABORT_NONE || reason >= PLAZA_ABORT_COUNT || p[5] || p[6] || p[7])
         return HOST_INVALID;
-    if (gMain.inBattle || !gSaveBlock1Ptr || !gSaveBlock3Ptr || !gPokemonStoragePtr)
+    if (gMain.inBattle || EX.battle.phase == PLAZA_BATTLE_RUNNING || !gSaveBlock1Ptr || !gSaveBlock3Ptr || !gPokemonStoragePtr)
         return HOST_BAD_STATE;
     if (EX.state == PLAZA_EXHIBITION_ACTIVE && matchId && matchId != EX.matchId)
         return HOST_STALE;
@@ -254,7 +270,7 @@ bool32 PlazaExhibitionHold(bool32 onCourt)
             memset(&EX, 0, sizeof(EX));
         return FALSE;
     }
-    if (gMain.inBattle || onCourt)
+    if (gMain.inBattle || onCourt || EX.battle.phase == PLAZA_BATTLE_RUNNING)
         return TRUE;
     Restore();
     return FALSE;

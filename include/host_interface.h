@@ -22,11 +22,11 @@
 #define HOST_CAP_APPEARANCE (1 << 1)
 #define HOST_CAP_PACING     (1 << 2) // Reserved for E06.
 #define HOST_CAP_COMMANDS   (1 << 3)
-#define HOST_CAP_BATTLE     (1 << 4) // Reserved for E05.
+#define HOST_CAP_BATTLE     (1 << 4) // E05: LEGAL, ACTION, prompts and outcomes (plaza_exhibition.h)
 #define HOST_CAP_MENU       (1 << 5) // Reserved for E07.
 #define HOST_CAP_ROSTER     (1 << 6)
 #define HOST_CAP_EXHIBITION (1 << 7) // E04: LINEUP, START, FINISH and ABORT (plaza_exhibition.h)
-#define HOST_CAPS (HOST_CAP_SESSION | HOST_CAP_APPEARANCE | HOST_CAP_COMMANDS | HOST_CAP_ROSTER | HOST_CAP_EXHIBITION)
+#define HOST_CAPS (HOST_CAP_SESSION | HOST_CAP_APPEARANCE | HOST_CAP_COMMANDS | HOST_CAP_BATTLE | HOST_CAP_ROSTER | HOST_CAP_EXHIBITION)
 
 #define HOST_WRITER_ENGINE 0
 #define HOST_WRITER_HOST   1
@@ -57,6 +57,9 @@ enum HostCommandId
     HOST_CMD_START = 0x0021,      // len 8; reply u32 matchId, mode, localSide, partyCount, opponentCount, leads[2], pad[2]
     HOST_CMD_FINISH = 0x0022,     // len 8; reply u32 matchId, outcome, partyCount, checkInCount, pad
     HOST_CMD_ABORT = 0x0023,      // len 8; reply u32 matchId or 0, restored, partyCount, checkInCount, reason
+    // Battle commands need HOST_CAP_BATTLE.
+    HOST_CMD_LEGAL = 0x0030,      // len 12; reply matchId, requestId, seat, kind, count, flags, turn u16, active, pad, entries
+    HOST_CMD_ACTION = 0x0031,     // len 16; reply matchId, requestId, seat, type, arg, target
 };
 
 enum HostStatus
@@ -110,7 +113,18 @@ struct HostSession
     u8 exhibition, mode, localSide, stagedMask; // enum PlazaExhibitionState; all zero outside a match
     u32 matchId;
     u8 opponentCount;
-    u8 reserved[103];
+    u8 pad[3];
+    // E05, with HOST_CAP_BATTLE only; zero until the battle starts and cleared with the match.
+    struct HostPrompt
+    {
+        u32 requestId;
+        u8 kind, count, flags, active;
+    } prompts[2];          // by seat (absolute side)
+    u32 lastAccepted[2];   // by seat
+    u8 outcome, remaining[2], endReason;
+    u16 turns, pad2;
+    u32 lastRequestId;
+    u8 reserved[64];
 };
 
 struct HostAppearance

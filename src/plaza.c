@@ -310,4 +310,5 @@ void PlazaGate(void)
 #include "plaza_menu.h"
 #if PLAZA_EXPORTS
 #include "plaza_match.h"
+#include "plaza_battle.h"
 #endif
