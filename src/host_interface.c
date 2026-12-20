@@ -57,7 +57,10 @@ ASSERT_FIELD(HostSession, remaining, 53);
 ASSERT_FIELD(HostSession, endReason, 55);
 ASSERT_FIELD(HostSession, turns, 56);
 ASSERT_FIELD(HostSession, lastRequestId, 60);
-ASSERT_FIELD(HostSession, reserved, 64);
+ASSERT_FIELD(HostSession, field, 64);
+ASSERT_FIELD(HostSession, seatsAlive, 65);
+ASSERT_FIELD(HostSession, reserved, 66);
+STATIC_ASSERT(sizeof(struct HostSession) == 128, HostSessionSize);
 ASSERT_FIELD(HostAppearance, trainerLook, 4);
 ASSERT_FIELD(HostAppearance, graphicsId, 6);
 ASSERT_FIELD(HostAppearance, lookIndex, 8);
@@ -245,6 +248,12 @@ static void HandleCommand(volatile struct HostMailbox *mb, u32 seq, u32 caps)
         case HOST_CMD_ACTION:
             status = Exhibition(mb, caps, HOST_CAP_BATTLE, len, PLAZA_ACTION_SIZE, PlazaExhibitionAction, &replyLen);
             break;
+        case HOST_CMD_FIELD_LEAD:
+            status = Exhibition(mb, caps, HOST_CAP_EXHIBITION | HOST_CAP_BATTLE, len, 0, PlazaFieldLead, &replyLen);
+            break;
+        case HOST_CMD_FIELD_START:
+            status = Exhibition(mb, caps, HOST_CAP_EXHIBITION | HOST_CAP_BATTLE, len, PLAZA_FIELD_START_SIZE, PlazaFieldStart, &replyLen);
+            break;
         default:
             status = HOST_BAD_ID;
             break;
@@ -284,7 +293,14 @@ static void WriteSession(volatile struct HostSession *s)
     s->localSide = gPlazaExhibition.localSide;
     s->stagedMask = gPlazaExhibition.staged;
     s->matchId = gPlazaExhibition.matchId;
-    s->opponentCount = gPlazaExhibition.state == PLAZA_EXHIBITION_ACTIVE ? gPartiesCount[B_TRAINER_OPPONENT_A] : 0;
+    if (gPlazaExhibition.state != PLAZA_EXHIBITION_ACTIVE)
+        s->opponentCount = 0;
+    else if (gPlazaExhibition.field.on)
+        s->opponentCount = gPlazaExhibition.mode == PLAZA_MODE_COOP ? 2 : 1;
+    else
+        s->opponentCount = gPartiesCount[B_TRAINER_OPPONENT_A];
+    s->field = gPlazaExhibition.field.on;
+    s->seatsAlive = gPlazaExhibition.field.on ? gPlazaExhibition.field.seatsAlive : 0;
     // The battle record is all zero unless a bit-4 match has started its battle.
     const struct PlazaBattle *b = &gPlazaExhibition.battle;
     for (u32 seat = 0; seat < PLAZA_SIDES; seat++)

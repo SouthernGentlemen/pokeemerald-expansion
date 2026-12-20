@@ -65,6 +65,7 @@ const struct Trainer *PlazaBattleTrainer(u16 trainerId);
 bool32 PlazaExhibitionBattlePending(void);
 void BattleSetup_StartPlazaExhibition(void);
 void PlazaBattleEndNow(void);
+bool32 PlazaFieldBattle(void);
 #define PLAZA_HOOK(...) __VA_ARGS__
 #else
 #define PLAZA_HOOK(...)

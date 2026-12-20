@@ -21,6 +21,9 @@
 static EWRAM_DATA MainCallback sBattleAfter = NULL;
 static EWRAM_DATA struct Trainer sBattleTrainer = {0};
 
+bool32 PlazaBattleActive(void);
+#include "plaza_field.h"
+
 bool32 PlazaBattleActive(void)
 {
     return EX.state == PLAZA_EXHIBITION_ACTIVE && BATTLE.phase == PLAZA_BATTLE_RUNNING;
@@ -38,8 +41,11 @@ const struct Trainer *PlazaBattleTrainer(u16 trainerId)
     return &sBattleTrainer;
 }
 
+// Co-op seats are the two player positions; the CPU side has no seat (PLAZA_SIDES).
 static u32 SeatOf(u32 battler)
 {
+    if (FIELD_COOP)
+        return !IsOnPlayerSide(battler) ? PLAZA_SIDES : GetBattlerPosition(battler) == B_POSITION_PLAYER_LEFT ? 0 : 1;
     return IsOnPlayerSide(battler) ? EX.localSide : EX.localSide ^ 1;
 }
 
@@ -48,7 +54,8 @@ static u32 SeatOf(u32 battler)
 // battle until Sync 05 agrees how two allies are prompted.
 static bool32 SeatPrompts(u32 seat)
 {
-    return EX.mode == PLAZA_MODE_DUEL || (EX.mode == PLAZA_MODE_PLAZA && seat == EX.localSide);
+    return EX.mode == PLAZA_MODE_DUEL || (EX.mode == PLAZA_MODE_PLAZA && seat == EX.localSide)
+        || (FIELD_COOP && seat < PLAZA_SIDES);
 }
 
 static void AddLegal(struct PlazaPrompt *p, u32 type, u32 arg)
@@ -88,7 +95,13 @@ static void Enumerate(struct PlazaPrompt *p)
         enum Gimmick gimmick = gBattleStruct->gimmick.usableGimmick[battler];
         bool32 struggle = unusable == (1 << MAX_MON_MOVES) - 1;
 
-        if (!struggle)
+        if (!struggle && FIELD.on)
+        {
+            for (u32 slot = 0; slot < MAX_MON_MOVES; slot++)
+                if (!(unusable & (1 << slot)))
+                    AddLegal(p, PLAZA_CHOICE_MOVE, slot);
+        }
+        else if (!struggle)
         {
             for (u32 slot = 0; slot < MAX_MON_MOVES; slot++)
                 if (!(unusable & (1 << slot)))
@@ -112,10 +125,10 @@ static void Enumerate(struct PlazaPrompt *p)
                 }
             }
         }
-        if (Trapped(battler))
+        if (!FIELD.on && Trapped(battler))
             p->flags |= PLAZA_PROMPT_TRAPPED;
     }
-    if (!(p->flags & PLAZA_PROMPT_TRAPPED))
+    if (!FIELD.on && !(p->flags & PLAZA_PROMPT_TRAPPED)) // one lead per trainer: nothing to switch to
     {
         for (u32 slot = 0; slot < PLAZA_PICKS; slot++)
         {
@@ -237,10 +250,14 @@ static u32 Remaining(u32 trainer)
 
 // Counted when the outcome is decided: the battle's exit zeroes the opponent's
 // party (ZeroEnemyPartyMons) before CB2_PlazaBattleEnd runs.
+// Co-op counts by side: the players, then the CPU.
 static void CountRemaining(void)
 {
-    BATTLE.remaining[EX.localSide] = Remaining(B_TRAINER_PLAYER);
-    BATTLE.remaining[EX.localSide ^ 1] = Remaining(B_TRAINER_OPPONENT_A);
+    u32 players = FIELD_COOP ? 0 : EX.localSide;
+    BATTLE.remaining[players] = Remaining(B_TRAINER_PLAYER);
+    BATTLE.remaining[players ^ 1] = Remaining(B_TRAINER_OPPONENT_A);
+    if (FIELD.on)
+        FieldAlive();
 }
 
 void PlazaBattleFrame(void)
@@ -259,7 +276,8 @@ void PlazaBattleFrame(void)
             p->pending = 0;
         }
         BATTLE.endReason = PLAZA_END_FORFEIT;
-        gBattleOutcome = loser == EX.localSide ? B_OUTCOME_LOST : B_OUTCOME_WON;
+        // A co-op forfeit by either ally loses for the whole player side.
+        gBattleOutcome = FIELD_COOP || loser == EX.localSide ? B_OUTCOME_LOST : B_OUTCOME_WON;
         CountRemaining();
         PlazaBattleEndNow();
         return;
@@ -268,6 +286,10 @@ void PlazaBattleFrame(void)
     {
         BATTLE.endReason = PLAZA_END_KNOCKOUT; // not shown until CB2_PlazaBattleEnd sets the outcome
         CountRemaining();
+    }
+    else if (FIELD.on && BATTLE.endReason == PLAZA_END_NONE)
+    {
+        FieldAlive();
     }
     for (u32 seat = 0; seat < PLAZA_SIDES; seat++)
     {
@@ -288,7 +310,7 @@ static void CB2_PlazaBattleEnd(void)
     if (BATTLE.endReason == PLAZA_END_FORFEIT)
     {
         // The other side wins whatever happened on the field.
-        BATTLE.outcome = BATTLE.forfeit - 1 == 1 ? PLAZA_OUTCOME_SIDE0 : PLAZA_OUTCOME_SIDE1;
+        BATTLE.outcome = !FIELD_COOP && BATTLE.forfeit - 1 == 1 ? PLAZA_OUTCOME_SIDE0 : PLAZA_OUTCOME_SIDE1;
     }
     else
     {
@@ -300,10 +322,10 @@ static void CB2_PlazaBattleEnd(void)
         switch (gBattleOutcome & ~B_OUTCOME_LINK_BATTLE_RAN)
         {
         case B_OUTCOME_WON:
-            BATTLE.outcome = local == 0 ? PLAZA_OUTCOME_SIDE0 : PLAZA_OUTCOME_SIDE1;
+            BATTLE.outcome = local == 0 || FIELD_COOP ? PLAZA_OUTCOME_SIDE0 : PLAZA_OUTCOME_SIDE1;
             break;
         case B_OUTCOME_LOST:
-            BATTLE.outcome = local == 0 ? PLAZA_OUTCOME_SIDE1 : PLAZA_OUTCOME_SIDE0;
+            BATTLE.outcome = local == 0 || FIELD_COOP ? PLAZA_OUTCOME_SIDE1 : PLAZA_OUTCOME_SIDE0;
             break;
         default:
             BATTLE.outcome = PLAZA_OUTCOME_DRAW;
@@ -317,6 +339,8 @@ static void CB2_PlazaBattleEnd(void)
         BATTLE.prompts[seat].pending = 0;
     }
     BATTLE.phase = PLAZA_BATTLE_DONE;
+    if (FIELD.on)
+        FieldRestore();
     SetMainCallback2(sBattleAfter);
 }
 
@@ -326,18 +350,25 @@ void PlazaExhibitionPrepareBattle(MainCallback after)
     u32 i;
 
     memset(&sBattleTrainer, 0, sizeof(sBattleTrainer));
-    sBattleTrainer.trainerClass = TRAINER_CLASS_PKMN_TRAINER_1;
-    sBattleTrainer.trainerPic = TRAINER_PIC_BRENDAN;
-    sBattleTrainer.partySize = PLAZA_PICKS;
-    // AI flags only for the native side: Plaza mode's opponent.
-    sBattleTrainer.aiFlags = EX.mode == PLAZA_MODE_PLAZA ? AI_FLAG_BASIC_TRAINER : 0;
-    for (i = 0; i < TRAINER_NAME_LENGTH && i < PLAZA_NAME && team->name[i] != EOS; i++)
-        sBattleTrainer.trainerName[i] = team->name[i];
-    sBattleTrainer.trainerName[i] = EOS;
+    if (FIELD.on)
+    {
+        FieldPrepare(&sBattleTrainer);
+    }
+    else
+    {
+        sBattleTrainer.trainerClass = TRAINER_CLASS_PKMN_TRAINER_1;
+        sBattleTrainer.trainerPic = TRAINER_PIC_BRENDAN;
+        sBattleTrainer.partySize = PLAZA_PICKS;
+        // AI flags only for the native side: Plaza mode's opponent.
+        sBattleTrainer.aiFlags = EX.mode == PLAZA_MODE_PLAZA ? AI_FLAG_BASIC_TRAINER : 0;
+        for (i = 0; i < TRAINER_NAME_LENGTH && i < PLAZA_NAME && team->name[i] != EOS; i++)
+            sBattleTrainer.trainerName[i] = team->name[i];
+        sBattleTrainer.trainerName[i] = EOS;
+    }
 
     memset(&gTrainerBattleParameter, 0, sizeof(gTrainerBattleParameter));
     TRAINER_BATTLE_PARAM.opponentA = PLAZA_TRAINER_ID;
-    gBattleTypeFlags = BATTLE_TYPE_TRAINER;
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | (FIELD_COOP ? BATTLE_TYPE_DOUBLE : 0);
     // START saved the battle style; FINISH and ABORT put it back.
     gSaveBlock2Ptr->optionsBattleStyle = OPTIONS_BATTLE_STYLE_SET;
     sBattleAfter = after;

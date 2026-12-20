@@ -213,6 +213,23 @@ u32 PlazaExhibitionFinish(const u8 *p, u8 *reply, u16 *replyLen)
 
     if (outcome == PLAZA_OUTCOME_NONE || outcome >= PLAZA_OUTCOME_COUNT || p[5] || p[6] || p[7])
         return HOST_INVALID;
+    if (EX.state == PLAZA_EXHIBITION_ACTIVE && EX.field.on)
+    {
+        // A field match is over once its outcome is recorded: the party is already back.
+        if (gMain.inBattle || EX.battle.phase != PLAZA_BATTLE_DONE)
+            return HOST_BAD_STATE;
+        if (matchId != EX.matchId)
+            return HOST_STALE;
+        if (outcome != EX.battle.outcome)
+            return HOST_INVALID;
+        memset(&EX, 0, sizeof(EX));
+        WriteU32(reply, matchId);
+        reply[4] = outcome;
+        reply[5] = COUNT;
+        reply[6] = BOX.count;
+        *replyLen = 8;
+        return HOST_OK;
+    }
     if (EX.state != PLAZA_EXHIBITION_ACTIVE || !Ready())
         return HOST_BAD_STATE;
     // Bit 4: only a recorded outcome can be finished; an unplayed match ends through ABORT.
@@ -246,7 +263,8 @@ u32 PlazaExhibitionAbort(const u8 *p, u8 *reply, u16 *replyLen)
     if (EX.state == PLAZA_EXHIBITION_ACTIVE)
     {
         aborted = EX.matchId;
-        Restore();
+        if (!EX.field.on) // a field match never holds the party outside its battle
+            Restore();
     }
     memset(&EX, 0, sizeof(EX));
     WriteU32(reply, aborted);
@@ -265,6 +283,8 @@ bool32 PlazaExhibitionActive(void)
 
 bool32 PlazaExhibitionHold(bool32 onCourt)
 {
+    if (EX.field.on)
+        return FALSE; // not a court match: nothing to hold or put back
     if (EX.state != PLAZA_EXHIBITION_ACTIVE)
     {
         // Staged lineups do not survive leaving the court.
@@ -280,7 +300,7 @@ bool32 PlazaExhibitionHold(bool32 onCourt)
 
 const struct Pokemon *PlazaExhibitionSavedParty(u8 *count)
 {
-    if (EX.state != PLAZA_EXHIBITION_ACTIVE || EX.checksum != PlazaExhibitionChecksum())
+    if (EX.state != PLAZA_EXHIBITION_ACTIVE || EX.field.on || EX.checksum != PlazaExhibitionChecksum())
         return NULL;
     *count = EX.partyCount;
     return EX.party;

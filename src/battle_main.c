@@ -5216,7 +5216,7 @@ static void HandleEndTurn_FinishBattle(void)
 {
     if (gCurrentActionFuncId == B_ACTION_TRY_FINISH || gCurrentActionFuncId == B_ACTION_FINISHED)
     {
-        if (!HasAnyBattleFlags(BATTLE_TYPE_LINK
+        if (PLAZA_HOOK(!PlazaFieldBattle() &&) !HasAnyBattleFlags(BATTLE_TYPE_LINK // E05: no TV record of a field match
                                   | BATTLE_TYPE_RECORDED_LINK
                                   | BATTLE_TYPE_FIRST_BATTLE
                                   | BATTLE_TYPE_SAFARI
@@ -5247,7 +5247,7 @@ static void HandleEndTurn_FinishBattle(void)
         if (gIsFishingEncounter && IsMonShiny(&gParties[B_TRAINER_OPPONENT_A][0]))
             gChainFishingDexNavStreak = 0;
 
-        if (!HasAnyBattleFlags(BATTLE_TYPE_LINK
+        if (PLAZA_HOOK(!PlazaFieldBattle() &&) !HasAnyBattleFlags(BATTLE_TYPE_LINK // E05: no Pokédex marks from a field match
                                   | BATTLE_TYPE_EREADER_TRAINER
                                   | BATTLE_TYPE_RECORDED_LINK
                                   | BATTLE_TYPE_TRAINER_HILL

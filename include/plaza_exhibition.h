@@ -138,6 +138,23 @@ struct PlazaBattle
     struct PlazaPrompt prompts[PLAZA_SIDES];
 };
 
+// E05 field matches (FIELD_LEAD 0x0024, FIELD_START 0x0025). No check-in: each
+// seat's lead is its trainer's first healthy non-egg, as a 28-byte record.
+#define PLAZA_LEAD_SIZE 28 // personality u32, IVs u32, species u16, moves u16[4], level, ability slot, friendship, EVs[6], nature
+#define PLAZA_FIELD_LEAD_REPLY 32
+#define PLAZA_FIELD_NAME 8 // game charset, EOS-padded
+#define PLAZA_FIELD_START_SIZE (8 + PLAZA_LEAD_SIZE + PLAZA_FIELD_NAME) // matchId, mode, localSide, look, pad, lead, name
+#define PLAZA_FIELD_START_REPLY 16
+#define PLAZA_CPU_PAIRS 6
+
+struct PlazaField
+{
+    u8 on, seatsAlive, cpuPair, localSlot;
+    u8 look, pad[3];
+    u8 name[PLAZA_FIELD_NAME];
+    u8 leads[PLAZA_SIDES][PLAZA_LEAD_SIZE]; // by seat
+};
+
 struct PlazaExhibition
 {
     u8 state, mode, localSide, staged; // staged: bit per side
@@ -150,6 +167,7 @@ struct PlazaExhibition
     u32 money;
     u8 partyCount, battleStyle, battleSceneOff, reserved;
     u32 checksum;
+    struct PlazaField field; // field matches only; zero for Plaza
 };
 
 #if PLAZA_EXPORTS
@@ -173,6 +191,11 @@ const struct Pokemon *PlazaExhibitionSavedParty(u8 *count);
 void PlazaExhibitionSetCaps(u32 caps);
 u32 PlazaExhibitionLegal(const u8 *payload, u8 *reply, u16 *replyLen);
 u32 PlazaExhibitionAction(const u8 *payload, u8 *reply, u16 *replyLen);
+u32 PlazaFieldLead(const u8 *payload, u8 *reply, u16 *replyLen);
+u32 PlazaFieldStart(const u8 *payload, u8 *reply, u16 *replyLen);
+// The CPU pair a co-op match faces (matchId mod PLAZA_CPU_PAIRS), for tests.
+void PlazaFieldCpuPair(u32 index, u16 *species, const u16 **moves);
+bool32 PlazaFieldBattle(void); // TRUE inside a field match's battle
 
 // The one battle start path, for the field and for automated scenarios: set the
 // battle up (the caller then runs CB2_InitBattle) and return through `after` once

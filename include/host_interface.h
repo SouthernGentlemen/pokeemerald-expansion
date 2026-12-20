@@ -60,6 +60,9 @@ enum HostCommandId
     // Battle commands need HOST_CAP_BATTLE.
     HOST_CMD_LEGAL = 0x0030,      // len 12; reply matchId, requestId, seat, kind, count, flags, turn u16, active, pad, entries
     HOST_CMD_ACTION = 0x0031,     // len 16; reply matchId, requestId, seat, type, arg, target
+    // Field matches need HOST_CAP_EXHIBITION and HOST_CAP_BATTLE; payloads in plaza_exhibition.h.
+    HOST_CMD_FIELD_LEAD = 0x0024,  // len 0; reply lead record[28], party slot, partyCount, pad[2]
+    HOST_CMD_FIELD_START = 0x0025, // len 44; reply matchId, mode, localSide, slot, cpuPair, species[2], cpuSpecies[2]
 };
 
 enum HostStatus
@@ -124,7 +127,8 @@ struct HostSession
     u8 outcome, remaining[2], endReason;
     u16 turns, pad2;
     u32 lastRequestId;
-    u8 reserved[64];
+    u8 field, seatsAlive;  // field matches only: 1, and a bit per seat whose lead stands
+    u8 reserved[62];
 };
 
 struct HostAppearance
