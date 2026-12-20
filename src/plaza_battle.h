@@ -226,6 +226,23 @@ static void ClosePrompt(struct PlazaPrompt *p)
     p->waiting = p->answered = p->followUp = 0;
 }
 
+static u32 Remaining(u32 trainer)
+{
+    u32 n = 0;
+    for (u32 i = 0; i < PLAZA_PICKS; i++)
+        if (IsMonValidAndAliveForBattle(&gParties[trainer][i]))
+            n++;
+    return n;
+}
+
+// Counted when the outcome is decided: the battle's exit zeroes the opponent's
+// party (ZeroEnemyPartyMons) before CB2_PlazaBattleEnd runs.
+static void CountRemaining(void)
+{
+    BATTLE.remaining[EX.localSide] = Remaining(B_TRAINER_PLAYER);
+    BATTLE.remaining[EX.localSide ^ 1] = Remaining(B_TRAINER_OPPONENT_A);
+}
+
 void PlazaBattleFrame(void)
 {
     if (!PlazaBattleActive())
@@ -243,8 +260,14 @@ void PlazaBattleFrame(void)
         }
         BATTLE.endReason = PLAZA_END_FORFEIT;
         gBattleOutcome = loser == EX.localSide ? B_OUTCOME_LOST : B_OUTCOME_WON;
+        CountRemaining();
         PlazaBattleEndNow();
         return;
+    }
+    if (gBattleOutcome != 0 && BATTLE.endReason == PLAZA_END_NONE)
+    {
+        BATTLE.endReason = PLAZA_END_KNOCKOUT; // not shown until CB2_PlazaBattleEnd sets the outcome
+        CountRemaining();
     }
     for (u32 seat = 0; seat < PLAZA_SIDES; seat++)
     {
@@ -258,15 +281,6 @@ void PlazaBattleFrame(void)
     }
 }
 
-static u32 Remaining(u32 trainer)
-{
-    u32 n = 0;
-    for (u32 i = 0; i < PLAZA_PICKS; i++)
-        if (IsMonValidAndAliveForBattle(&gParties[trainer][i]))
-            n++;
-    return n;
-}
-
 static void CB2_PlazaBattleEnd(void)
 {
     u32 local = EX.localSide;
@@ -278,7 +292,11 @@ static void CB2_PlazaBattleEnd(void)
     }
     else
     {
-        BATTLE.endReason = PLAZA_END_KNOCKOUT;
+        if (BATTLE.endReason == PLAZA_END_NONE)
+        {
+            BATTLE.endReason = PLAZA_END_KNOCKOUT;
+            CountRemaining();
+        }
         switch (gBattleOutcome & ~B_OUTCOME_LINK_BATTLE_RAN)
         {
         case B_OUTCOME_WON:
@@ -292,8 +310,6 @@ static void CB2_PlazaBattleEnd(void)
             break;
         }
     }
-    BATTLE.remaining[local] = Remaining(B_TRAINER_PLAYER);
-    BATTLE.remaining[local ^ 1] = Remaining(B_TRAINER_OPPONENT_A);
     BATTLE.turns = gBattleResults.battleTurnCounter + 1;
     for (u32 seat = 0; seat < PLAZA_SIDES; seat++)
     {

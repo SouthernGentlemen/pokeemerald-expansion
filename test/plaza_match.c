@@ -962,13 +962,18 @@ static void CB2_PlazaBattleTestEnd(void)
     EXPECT_EQ(se->outcome | se->lastAccepted[0] | se->lastAccepted[1] | se->lastRequestId, 0);
     EXPECT_EQ((u32)gSaveBlock2Ptr->optionsBattleStyle, 0);
     (void)p;
+    // The field's return (ReturnToFieldLocal) resets the heap here, which is
+    // what frees the parties every unrecorded battle saves (RecordedBattle_SaveParties).
+    MoveSaveBlocks_ResetHeap();
     SetMainCallback2(CB2_TestRunner);
 }
 
+// No config override: CB2_InitBattle resets the heap for a battle that is not
+// recorded, as this field battle is, so nothing the test allocates before it
+// survives (the battle would reuse the block and teardown would free it twice).
 static void PlazaBattle_SetUp(void *data)
 {
     (void)data;
-    TestInitConfigData();
     SeedRng(0);
 }
 
@@ -1028,6 +1033,13 @@ static bool32 PlazaBattle_CheckProgress(void *data)
     return progress;
 }
 
+// TestRunner_Battle_AfterLastTurn ends by calling the battle test's function
+// for its THEN block; a NULL one jumps to 0 and restarts the ROM.
+static void PlazaBattle_Then(void *results, const u32 i, struct BattlePokemon *player, struct BattlePokemon *opponent)
+{
+    (void)results, (void)i, (void)player, (void)opponent;
+}
+
 static const struct TestRunner sPlazaBattleRunner =
 {
     .setUp = PlazaBattle_SetUp,
@@ -1039,7 +1051,7 @@ static const struct TestRunner sPlazaBattleRunner =
 #define PLAZA_BATTLE_TEST(_name, _mode, _z, _variant) \
     static const struct PlazaBattleScenario CAT(sScenario, __LINE__) = \
     { \
-        .battle = {.type = BATTLE_TEST_SINGLES}, \
+        .battle = {.type = BATTLE_TEST_SINGLES, .function = {.singles = PlazaBattle_Then}}, \
         .mode = _mode, \
         .z = _z, \
         .variant = _variant, \
