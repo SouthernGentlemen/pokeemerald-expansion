@@ -342,6 +342,9 @@ void PlazaExhibitionPrepareBattle(MainCallback after)
     gSaveBlock2Ptr->optionsBattleStyle = OPTIONS_BATTLE_STYLE_SET;
     sBattleAfter = after;
     gMain.savedCallback = CB2_PlazaBattleEnd;
+    // The last battle's outcome is still set, and BeginBattleIntro clears it only
+    // after PlazaBattleFrame's first call, which would count it as this battle's end.
+    gBattleOutcome = 0;
     BATTLE.phase = PLAZA_BATTLE_RUNNING;
 }
 

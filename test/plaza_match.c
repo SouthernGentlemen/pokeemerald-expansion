@@ -1011,6 +1011,7 @@ static void PlazaBattle_Run(void *data)
     EXPECT(PlazaExhibitionBattlePending());
     EXPECT_EQ(Match(++sBot.seq, HOST_CMD_FINISH, MATCH_ID, PLAZA_OUTCOME_SIDE0, 0), HOST_BAD_STATE); // unplayed
     EXPECT_EQ(BotLegal(0, 1), HOST_BAD_STATE); // the battle is not running yet
+    gBattleOutcome = B_OUTCOME_WON; // left over from an earlier battle, as in the full suite
     PlazaExhibitionPrepareBattle(CB2_PlazaBattleTestEnd);
     EXPECT(PlazaBattleActive());
     gTestRunnerFrameHook = HostBot;
