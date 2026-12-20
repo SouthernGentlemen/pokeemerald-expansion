@@ -1,9 +1,8 @@
 #ifndef GUARD_PLAZA_EXHIBITION_H
 #define GUARD_PLAZA_EXHIBITION_H
 
+#include "main.h"
 #include "plaza_transport.h"
-
-struct Trainer;
 
 // Native exhibition lifecycle, E04. A match runs inside a Plaza check-in: the
 // six rentals are in the party and the originals are in the Check-in Box. Each
@@ -118,17 +117,21 @@ enum PlazaBattlePhase
 
 struct PlazaPrompt
 {
-    u32 requestId;          // 0 while no prompt is open
+    u32 requestId;           // 0 while no prompt is open
     u8 kind, count, flags, active;
-    u8 waiting;             // the engine asked this seat and no ID is assigned yet
-    u8 battler, choice, arg; // the accepted choice, kept for the engine's follow-up request
+    u16 turn;                // battleTurnCounter + 1 when the prompt opened
+    u8 waiting;              // the engine asked this seat and no ID is assigned yet
+    u8 pending;              // the controller request held for the host (CONTROLLER_CHOOSE*)
+    u8 answered;             // an ACTION was accepted and the controller has not answered yet
+    u8 followUp;             // the next engine request answered from the same ACTION
+    u8 battler, choice, arg, pad;
     u8 legal[PLAZA_LEGAL_MAX][2];
 };
 
 struct PlazaBattle
 {
     u8 phase, outcome, remaining[PLAZA_SIDES];
-    u8 endReason, forfeitSide, pad[2];
+    u8 endReason, forfeit, native, pad; // forfeit: seat + 1 once accepted; native: bit-4 rules for this match
     u16 turns, reserved;
     u32 lastRequestId;
     u32 lastAccepted[PLAZA_SIDES];
@@ -172,15 +175,19 @@ u32 PlazaExhibitionLegal(const u8 *payload, u8 *reply, u16 *replyLen);
 u32 PlazaExhibitionAction(const u8 *payload, u8 *reply, u16 *replyLen);
 
 // The one battle start path, for the field and for automated scenarios: set the
-// battle up and return through `after` once the outcome is recorded.
+// battle up (the caller then runs CB2_InitBattle) and return through `after` once
+// the outcome is recorded.
 bool32 PlazaExhibitionBattlePending(void);
 void PlazaExhibitionPrepareBattle(MainCallback after);
-void PlazaExhibitionStartFieldBattle(void);
+void BattleSetup_StartPlazaExhibition(void); // battle_setup.c: the field transition
 // TRUE only inside an exhibition battle: every engine override checks this.
 bool32 PlazaBattleActive(void);
+// BattleMainCB1 calls this before the engine each frame: request IDs, forfeits.
+void PlazaBattleFrame(void);
 // Controllers hand the three choice requests of a host seat to the exhibition.
 bool32 PlazaBattleTakeCommand(u32 battler);
-const struct Trainer *PlazaBattleTrainer(void);
+// battle_main.c: jump straight to the end-of-battle handler for gBattleOutcome.
+void PlazaBattleEndNow(void);
 #endif
 
 #endif // GUARD_PLAZA_EXHIBITION_H

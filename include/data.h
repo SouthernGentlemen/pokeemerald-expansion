@@ -280,7 +280,7 @@ static inline u16 GetPartnerIdFromTrainerId(u16 trainerId)
 
 static inline const struct Trainer *GetTrainerStructFromId(u16 trainerId)
 {
-    if (gIsDebugBattle) return GetDebugAiTrainer();
+    if (gIsDebugBattle) return GetDebugAiTrainer(); PLAZA_HOOK(if (PlazaBattleTrainer(trainerId)) return PlazaBattleTrainer(trainerId);)
     enum DifficultyLevel difficulty;
 
     if (IsPartnerTrainerId(trainerId))

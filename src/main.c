@@ -175,6 +175,9 @@ void AgbMainLoop(void)
         MapMusicMain();
 #if HOST_INTERFACE
         HostInterface_Update();
+#elif TESTING
+        if (gTestRunnerFrameHook != NULL)
+            gTestRunnerFrameHook();
 #endif
         WaitForVBlank();
     }

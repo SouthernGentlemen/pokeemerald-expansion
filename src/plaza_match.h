@@ -187,7 +187,9 @@ u32 PlazaExhibitionStart(const u8 *p, u8 *reply, u16 *replyLen)
     EX.state = PLAZA_EXHIBITION_ACTIVE;
     memset(&EX.battle, 0, sizeof(EX.battle));
     // With bit 4 the engine runs the battle itself as soon as the player is free.
-    if (BATTLE_RULES)
+    // Co-op keeps E04 behavior until Sync 05 agrees how both allies are prompted.
+    EX.battle.native = BATTLE_RULES && mode != PLAZA_MODE_COOP;
+    if (EX.battle.native)
         EX.battle.phase = PLAZA_BATTLE_PENDING;
     BuildParty(B_TRAINER_PLAYER, &EX.sides[local]);
     ZeroEnemyPartyMons();
@@ -214,11 +216,11 @@ u32 PlazaExhibitionFinish(const u8 *p, u8 *reply, u16 *replyLen)
     if (EX.state != PLAZA_EXHIBITION_ACTIVE || !Ready())
         return HOST_BAD_STATE;
     // Bit 4: only a recorded outcome can be finished; an unplayed match ends through ABORT.
-    if (BATTLE_RULES && EX.battle.phase != PLAZA_BATTLE_DONE)
+    if (EX.battle.native && EX.battle.phase != PLAZA_BATTLE_DONE)
         return HOST_BAD_STATE;
     if (matchId != EX.matchId)
         return HOST_STALE;
-    if (BATTLE_RULES && outcome != EX.battle.outcome)
+    if (EX.battle.native && outcome != EX.battle.outcome)
         return HOST_INVALID;
     Restore();
     WriteU32(reply, matchId);

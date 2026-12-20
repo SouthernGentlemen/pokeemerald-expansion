@@ -9,7 +9,12 @@
 #include "constants/characters.h"
 #include "constants/items.h"
 #include "constants/maps.h"
+#include "battle.h"
+#include "battle_gimmick.h"
+#include "battle_main.h"
+#include "test/battle.h"
 #include "test/test.h"
+#include "test_runner.h"
 #include "plaza_match_cases.h"
 
 // E04: the native exhibition lifecycle. The steps and session rows are the
@@ -65,7 +70,7 @@ static void ResetHost(void)
 {
     memset(&gHostMailbox, 0, sizeof(gHostMailbox));
     HostInterface_Init();
-    gHostMailbox.host.caps = HOST_CAPS;
+    gHostMailbox.host.caps = HOST_CAPS & ~HOST_CAP_BATTLE; // the E04 fixtures are caps 203
 }
 
 static void Send(u32 seq, u16 id, const u8 *payload, u16 len)
@@ -602,5 +607,503 @@ TEST("Plaza match with full storage leaks no rental to the PC")
     EXPECT(PlazaCheckOut());
     EXPECT_EQ(Fnv1a(gPokemonStoragePtr->boxes, sizeof(gPokemonStoragePtr->boxes)), boxes);
     EXPECT_EQ(COUNT, 2);
+    EndPlaza();
+}
+
+// E05 native battle decisions. Every scenario starts like cmd_start_duel.bin:
+// match 2, Atlas [3,0,5] (side 0, local) against Nova [1,2,5] (side 1), here
+// with caps 219, and runs the engine's own battle through the field's start path
+// (PlazaExhibitionPrepareBattle, then CB2_InitBattle). A scripted host answers
+// through the mailbox once per frame, where host builds run HostInterface_Update.
+// Rows frozen in round05.json are asserted; the engine's other numbers are
+// printed as `r05` trace lines.
+#define MATCH_ID 2
+#define TRACE_SEQ 23
+
+enum { VARIANT_PLAY, VARIANT_FORFEIT, VARIANT_STRESS };
+
+struct PlazaBattleScenario
+{
+    struct BattleTest battle; // the engine's test hooks read a battle test here
+    u8 mode, z, variant;
+};
+
+static EWRAM_DATA struct
+{
+    const struct PlazaBattleScenario *s;
+    u32 seq, progress, lastProgress;
+    u32 handled[PLAZA_SIDES];
+    u8 tampered[PLAZA_SIDES];
+    bool8 struggled;
+    u8 legal[HOST_REPLY_PAYLOAD];
+} sBot = {0};
+
+void CB2_TestRunner(void);
+
+static void PutU32(u8 *b, u32 value)
+{
+    b[0] = value;
+    b[1] = value >> 8;
+    b[2] = value >> 16;
+    b[3] = value >> 24;
+}
+
+static u32 BotLegal(u32 seat, u32 requestId)
+{
+    u8 p[PLAZA_LEGAL_SIZE] = {0};
+    char entries[4 * PLAZA_LEGAL_MAX + 1];
+    u32 k = 0;
+
+    PutU32(p, MATCH_ID);
+    PutU32(p + 4, requestId);
+    p[8] = seat;
+    Send(++sBot.seq, HOST_CMD_LEGAL, p, PLAZA_LEGAL_SIZE);
+    memcpy(sBot.legal, (const void *)gHostMailbox.reply.payload, sizeof(sBot.legal));
+    for (u32 i = 0; i < sBot.legal[10] && i < PLAZA_LEGAL_MAX && gHostMailbox.reply.status == HOST_OK; i++)
+    {
+        if (k)
+            entries[k++] = ',';
+        entries[k++] = '0' + sBot.legal[16 + 4 * i];
+        entries[k++] = ':';
+        entries[k++] = '0' + sBot.legal[17 + 4 * i];
+    }
+    entries[k] = '\0';
+    Test_MgbaPrintf("r05 LEGAL seq=%d req=%d seat=%d status=%d len=%d kind=%d count=%d flags=%d turn=%d active=%d entries=%s",
+                    sBot.seq, requestId, seat, gHostMailbox.reply.status, gHostMailbox.reply.len, sBot.legal[9],
+                    sBot.legal[10], sBot.legal[11], sBot.legal[12] | (sBot.legal[13] << 8), sBot.legal[14], entries);
+    return gHostMailbox.reply.status;
+}
+
+static u32 BotAction(u32 seat, u32 requestId, u32 type, u32 arg)
+{
+    u8 p[PLAZA_ACTION_SIZE] = {0};
+
+    PutU32(p, MATCH_ID);
+    PutU32(p + 4, requestId);
+    p[8] = seat;
+    p[9] = type;
+    p[10] = arg;
+    Send(++sBot.seq, HOST_CMD_ACTION, p, PLAZA_ACTION_SIZE);
+    Test_MgbaPrintf("r05 ACTION seq=%d req=%d seat=%d type=%d arg=%d status=%d len=%d", sBot.seq, requestId, seat,
+                    type, arg, gHostMailbox.reply.status, gHostMailbox.reply.len);
+    if (gHostMailbox.reply.status == HOST_OK)
+    {
+        EXPECT_EQ(gHostMailbox.reply.len, 12);
+        EXPECT_EQ(gHostMailbox.reply.payload[8], seat);
+        EXPECT_EQ(gHostMailbox.reply.payload[9], type);
+        EXPECT_EQ(gHostMailbox.reply.payload[10], arg);
+    }
+    else
+    {
+        EXPECT_EQ(gHostMailbox.reply.len, 0);
+    }
+    return gHostMailbox.reply.status;
+}
+
+// prompts: requestId/kind/count/flags/active per seat.
+static void TraceSession(void)
+{
+    const volatile struct HostSession *se = &gHostMailbox.session;
+    Test_MgbaPrintf("r05 SESSION seq=%d prompts=[%d/%d/%d/%d/%d,%d/%d/%d/%d/%d] lastAccepted=[%d,%d] outcome=%d remaining=[%d,%d] endReason=%d turns=%d lastRequestId=%d inBattle=%d",
+                    sBot.seq, se->prompts[0].requestId, se->prompts[0].kind, se->prompts[0].count, se->prompts[0].flags,
+                    se->prompts[0].active, se->prompts[1].requestId, se->prompts[1].kind, se->prompts[1].count,
+                    se->prompts[1].flags, se->prompts[1].active, se->lastAccepted[0], se->lastAccepted[1], se->outcome,
+                    se->remaining[0], se->remaining[1], se->endReason, se->turns, se->lastRequestId, se->inBattle);
+}
+
+static void ExpectLegal(u32 kind, u32 flags, u32 turn, u32 active, const u8 (*entries)[2], u32 count)
+{
+    EXPECT_EQ(sBot.legal[9], kind);
+    EXPECT_EQ(sBot.legal[10], count);
+    EXPECT_EQ(sBot.legal[11], flags);
+    EXPECT_EQ(sBot.legal[12] | (sBot.legal[13] << 8), turn);
+    EXPECT_EQ(sBot.legal[14], active);
+    for (u32 i = 0; i < count; i++)
+    {
+        EXPECT_EQ(sBot.legal[16 + 4 * i], entries[i][0]);
+        EXPECT_EQ(sBot.legal[17 + 4 * i], entries[i][1]);
+        EXPECT_EQ(sBot.legal[18 + 4 * i] | sBot.legal[19 + 4 * i], 0);
+    }
+}
+
+static void ExpectPrompt(u32 seat, u32 id, u32 kind, u32 count, u32 flags, u32 active)
+{
+    EXPECT_EQ(gHostMailbox.session.prompts[seat].requestId, id);
+    EXPECT_EQ(gHostMailbox.session.prompts[seat].kind, kind);
+    EXPECT_EQ(gHostMailbox.session.prompts[seat].count, count);
+    EXPECT_EQ(gHostMailbox.session.prompts[seat].flags, flags);
+    EXPECT_EQ(gHostMailbox.session.prompts[seat].active, active);
+}
+
+static void ExpectAccepted(u32 seat0, u32 seat1)
+{
+    EXPECT_EQ(gHostMailbox.session.lastAccepted[0], seat0);
+    EXPECT_EQ(gHostMailbox.session.lastAccepted[1], seat1);
+}
+
+// The default host: the listed move with the most base power, else the first entry.
+static void BotDefault(u32 seat, u32 requestId)
+{
+    u32 battler = gPlazaExhibition.battle.prompts[seat].battler, best = 0, bestPower = 0;
+
+    for (u32 i = 0; i < sBot.legal[10]; i++)
+    {
+        u32 type = sBot.legal[16 + 4 * i], arg = sBot.legal[17 + 4 * i];
+        if (type == PLAZA_CHOICE_MOVE && GetMovePower(gBattleMons[battler].moves[arg]) > bestPower)
+        {
+            best = i;
+            bestPower = GetMovePower(gBattleMons[battler].moves[arg]);
+        }
+    }
+    EXPECT_EQ(BotAction(seat, requestId, sBot.legal[16 + 4 * best], sBot.legal[17 + 4 * best]), HOST_OK);
+}
+
+static const u8 sTurn1[][2] = {{1, 0}, {1, 1}, {1, 2}, {1, 3}, {4, 1}, {4, 2}};
+static const u8 sTurn1Z[][2] = {{1, 0}, {1, 1}, {1, 2}, {1, 3}, {3, 1}, {3, 3}, {4, 1}, {4, 2}};
+static const u8 sReplace[][2] = {{4, 1}, {4, 2}};
+static const u8 sTurn2Mega[][2] = {{1, 0}, {1, 1}, {1, 2}, {1, 3}, {2, 0}, {2, 1}, {2, 2}, {2, 3}, {4, 0}, {4, 2}};
+static const u8 sTrappedDisabled[][2] = {{1, 1}, {1, 2}, {1, 3}};
+static const u8 sStruggle[][2] = {{4, 1}, {4, 2}, {5, 0}};
+
+// The frozen trace, seq 28-38, then the forfeit branch at seq 39.
+static bool32 DuelRequest(u32 seat, u32 id)
+{
+    const struct PlazaBattleScenario *s = sBot.s;
+
+    if (id == 1)
+    {
+        ExpectPrompt(0, 1, PLAZA_PROMPT_ACTION, 6, 0, 0);
+        ExpectPrompt(1, 2, PLAZA_PROMPT_ACTION, s->z ? 8 : 6, s->z ? PLAZA_PROMPT_Z : 0, 0);
+        ExpectAccepted(0, 0);
+        EXPECT_EQ(BotLegal(0, 1), HOST_OK);
+        ExpectLegal(PLAZA_PROMPT_ACTION, 0, 1, 0, sTurn1, ARRAY_COUNT(sTurn1));
+        EXPECT_EQ(BotLegal(1, 2), HOST_OK);
+        if (s->z)
+        {
+            ExpectLegal(PLAZA_PROMPT_ACTION, PLAZA_PROMPT_Z, 1, 0, sTurn1Z, ARRAY_COUNT(sTurn1Z));
+            EXPECT_EQ(BotAction(0, 1, PLAZA_CHOICE_MOVE, 2), HOST_OK);
+            EXPECT_EQ(BotAction(1, 2, PLAZA_CHOICE_Z, 0), HOST_INVALID); // Ceaseless Edge is not Water
+            EXPECT_EQ(BotAction(1, 2, PLAZA_CHOICE_Z, 1), HOST_OK);      // Aqua Cutter as Hydro Vortex
+        }
+        else
+        {
+            ExpectLegal(PLAZA_PROMPT_ACTION, 0, 1, 0, sTurn1, ARRAY_COUNT(sTurn1));
+            EXPECT_EQ(BotAction(0, 1, PLAZA_CHOICE_MOVE, 2), HOST_OK);      // U-turn
+            EXPECT_EQ(BotAction(0, 1, PLAZA_CHOICE_MOVE, 2), HOST_STALE);   // the same again
+            EXPECT_EQ(BotAction(1, 2, PLAZA_CHOICE_SWITCH, 0), HOST_INVALID); // slot 0 is active
+            EXPECT_EQ(BotAction(1, 2, PLAZA_CHOICE_MOVE, 3), HOST_OK);      // Aqua Jet
+        }
+        sBot.handled[1] = 2;
+        return TRUE;
+    }
+    if (s->z)
+    {
+        // After Hydro Vortex the Z flag never comes back for seat 1.
+        if (seat == 1 && gHostMailbox.session.prompts[1].kind == PLAZA_PROMPT_ACTION)
+        {
+            EXPECT(!(gHostMailbox.session.prompts[1].flags & PLAZA_PROMPT_Z));
+            EXPECT(HasTrainerUsedGimmick(gPlazaExhibition.battle.prompts[1].battler, GIMMICK_Z_MOVE));
+        }
+        return FALSE;
+    }
+    if (id == 3)
+    {
+        ExpectPrompt(0, 3, PLAZA_PROMPT_REPLACE, 2, 0, 0);
+        EXPECT_EQ(gHostMailbox.session.prompts[1].requestId, 0);
+        ExpectAccepted(1, 2);
+        EXPECT_EQ(BotLegal(0, 3), HOST_OK);
+        ExpectLegal(PLAZA_PROMPT_REPLACE, 0, 1, 0, sReplace, ARRAY_COUNT(sReplace));
+        EXPECT_EQ(BotAction(0, 4, PLAZA_CHOICE_SWITCH, 1), HOST_STALE); // request 4 is not issued yet
+        EXPECT_EQ(BotAction(0, 3, PLAZA_CHOICE_SWITCH, 1), HOST_OK);    // Lopunny
+        return TRUE;
+    }
+    if (id == 4)
+    {
+        ExpectPrompt(0, 4, PLAZA_PROMPT_ACTION, 10, PLAZA_PROMPT_MEGA, 1);
+        ExpectPrompt(1, 5, PLAZA_PROMPT_ACTION, 6, 0, 0);
+        ExpectAccepted(3, 2);
+        EXPECT_EQ(BotLegal(0, 4), HOST_OK);
+        ExpectLegal(PLAZA_PROMPT_ACTION, PLAZA_PROMPT_MEGA, 2, 1, sTurn2Mega, ARRAY_COUNT(sTurn2Mega));
+        EXPECT_EQ(BotAction(0, 4, PLAZA_CHOICE_MEGA, 2), HOST_OK); // Mega Evolve, then Close Combat
+        // The row round05.json leaves out: seat 1's turn-2 request.
+        EXPECT_EQ(BotLegal(1, 5), HOST_OK);
+        if (s->variant == VARIANT_FORFEIT)
+            EXPECT_EQ(BotAction(1, 5, PLAZA_CHOICE_FORFEIT, 0), HOST_OK);
+        else
+            BotDefault(1, 5);
+        sBot.handled[1] = 5;
+        return TRUE;
+    }
+    return FALSE;
+}
+
+// Forced states the drafted rentals cannot reach: seat 1 trapped with its first
+// move disabled, and seat 0 with no PP left. The engine enumerates them itself.
+static void StressTamper(void)
+{
+    if (sBot.s->variant != VARIANT_STRESS || gBattleResults.battleTurnCounter != 0)
+        return;
+    for (u32 seat = 0; seat < PLAZA_SIDES; seat++)
+    {
+        const struct PlazaPrompt *p = &gPlazaExhibition.battle.prompts[seat];
+        if (p->waiting && p->kind == PLAZA_PROMPT_ACTION && !sBot.tampered[seat])
+        {
+            sBot.tampered[seat] = TRUE;
+            if (seat == 0)
+            {
+                for (u32 i = 0; i < MAX_MON_MOVES; i++)
+                    gBattleMons[p->battler].pp[i] = 0;
+            }
+            else
+            {
+                gBattleMons[p->battler].volatiles.escapePrevention = TRUE;
+                gBattleMons[p->battler].volatiles.disabledMove = gBattleMons[p->battler].moves[0];
+            }
+        }
+    }
+}
+
+static bool32 StressRequest(u32 seat, u32 id)
+{
+    if (id == 1)
+    {
+        EXPECT_EQ(BotLegal(0, 1), HOST_OK);
+        ExpectLegal(PLAZA_PROMPT_ACTION, 0, 1, 0, sStruggle, ARRAY_COUNT(sStruggle));
+        EXPECT_EQ(BotAction(0, 1, PLAZA_CHOICE_MOVE, 0), HOST_INVALID);
+        EXPECT_EQ(BotAction(0, 1, PLAZA_CHOICE_STRUGGLE, 0), HOST_OK);
+        EXPECT_EQ(BotLegal(1, 2), HOST_OK);
+        ExpectLegal(PLAZA_PROMPT_ACTION, PLAZA_PROMPT_TRAPPED, 1, 0, sTrappedDisabled, ARRAY_COUNT(sTrappedDisabled));
+        EXPECT_EQ(BotAction(1, 2, PLAZA_CHOICE_SWITCH, 1), HOST_INVALID); // trapped
+        EXPECT_EQ(BotAction(1, 2, PLAZA_CHOICE_MOVE, 0), HOST_INVALID);   // disabled
+        EXPECT_EQ(BotAction(1, 2, PLAZA_CHOICE_MOVE, 3), HOST_OK);
+        sBot.handled[1] = 2;
+        return TRUE;
+    }
+    if (!sBot.struggled && seat == 0)
+    {
+        sBot.struggled = TRUE;
+        Test_MgbaPrintf("r05 NOTE seat0LastMove=%d struggle=%d", gLastMoves[gPlazaExhibition.battle.prompts[0].battler], MOVE_STRUGGLE);
+        EXPECT_EQ(gLastMoves[gPlazaExhibition.battle.prompts[0].battler], MOVE_STRUGGLE);
+    }
+    return FALSE;
+}
+
+static void HostBot(void)
+{
+    HostInterface_Update(); // the session as the engine left this frame
+    StressTamper();
+    for (u32 seat = 0; seat < PLAZA_SIDES; seat++)
+    {
+        u32 id = gHostMailbox.session.prompts[seat].requestId;
+        bool32 done;
+
+        if (id == 0 || id == sBot.handled[seat])
+            continue;
+        sBot.handled[seat] = id;
+        sBot.progress++;
+        TraceSession();
+        if (sBot.s->mode == PLAZA_MODE_PLAZA && id == 1)
+            EXPECT_EQ(BotAction(1, 2, PLAZA_CHOICE_MOVE, 0), HOST_BAD_STATE); // the AI seat never prompts
+        if (sBot.s->variant == VARIANT_STRESS)
+            done = StressRequest(seat, id);
+        else if (sBot.s->mode == PLAZA_MODE_DUEL)
+            done = DuelRequest(seat, id);
+        else
+            done = FALSE;
+        if (!done && gHostMailbox.session.prompts[seat].requestId == id)
+        {
+            EXPECT_EQ(BotLegal(seat, id), HOST_OK);
+            BotDefault(seat, id);
+        }
+        if (gBattleResults.battleTurnCounter > 60)
+            Test_ExitWithResult(TEST_RESULT_FAIL, SourceLine(0), ":Lr05 no outcome after 60 turns");
+    }
+}
+
+static void CB2_PlazaBattleTestEnd(void)
+{
+    const struct PlazaBattleScenario *s = sBot.s;
+    const volatile struct HostSession *se = &gHostMailbox.session;
+    u8 p[PLAZA_MATCH_SIZE];
+
+    gTestRunnerFrameHook = NULL;
+    HostInterface_Update();
+    Test_MgbaPrintf("r05 END mode=%d variant=%d z=%d", s->mode, s->variant, s->z);
+    TraceSession();
+    EXPECT_EQ(se->inBattle, 0);
+    EXPECT_EQ(se->prompts[0].requestId | se->prompts[1].requestId, 0);
+    EXPECT_EQ(se->lastRequestId, gPlazaExhibition.battle.lastRequestId);
+    if (s->variant == VARIANT_FORFEIT)
+    {
+        // r05_session_outcome_forfeit.bin, then ABORT after the outcome: no contest.
+        EXPECT_EQ(se->outcome, PLAZA_OUTCOME_SIDE0);
+        EXPECT_EQ(se->remaining[0], 3);
+        EXPECT_EQ(se->remaining[1], 3);
+        EXPECT_EQ(se->endReason, PLAZA_END_FORFEIT);
+        EXPECT_EQ(se->turns, 2);
+        EXPECT_EQ(se->lastRequestId, 5);
+        ExpectAccepted(4, 5);
+        EXPECT_EQ(Match(++sBot.seq, HOST_CMD_ABORT, MATCH_ID, PLAZA_ABORT_DISCONNECT, 0), HOST_OK);
+        EXPECT_EQ(gHostMailbox.reply.payload[4], 1);
+    }
+    else
+    {
+        u32 outcome = se->outcome, wrong = outcome == PLAZA_OUTCOME_SIDE0 ? PLAZA_OUTCOME_SIDE1 : PLAZA_OUTCOME_SIDE0;
+        EXPECT(outcome == PLAZA_OUTCOME_SIDE0 || outcome == PLAZA_OUTCOME_SIDE1 || outcome == PLAZA_OUTCOME_DRAW);
+        EXPECT_EQ(se->endReason, PLAZA_END_KNOCKOUT);
+        EXPECT(se->remaining[0] == 0 || se->remaining[1] == 0);
+        EXPECT_EQ(Match(++sBot.seq, HOST_CMD_FINISH, MATCH_ID, wrong, 0), HOST_INVALID);
+        EXPECT_EQ(Match(++sBot.seq, HOST_CMD_FINISH, MATCH_ID, outcome, 0), HOST_OK);
+        EXPECT_EQ(BotAction(0, se->lastRequestId + 1, PLAZA_CHOICE_MOVE, 0), HOST_BAD_STATE); // the match is over
+    }
+    // FINISH or ABORT put the six rentals and the options back and cleared 28-63.
+    EXPECT(!PlazaExhibitionActive());
+    EXPECT_EQ(COUNT, PARTY_SIZE);
+    EXPECT_EQ(se->outcome | se->lastAccepted[0] | se->lastAccepted[1] | se->lastRequestId, 0);
+    EXPECT_EQ((u32)gSaveBlock2Ptr->optionsBattleStyle, 0);
+    (void)p;
+    SetMainCallback2(CB2_TestRunner);
+}
+
+static void PlazaBattle_SetUp(void *data)
+{
+    (void)data;
+    TestInitConfigData();
+    SeedRng(0);
+}
+
+static void PlazaBattle_Run(void *data)
+{
+    const struct PlazaBattleScenario *s = data;
+    struct RentalTeam team;
+    struct PlazaWireTeam wire;
+    u8 p[PLAZA_LINEUP_SIZE];
+
+    memset(gBattleTestRunnerState, 0, sizeof(*gBattleTestRunnerState));
+    gBattleTestRunnerState->data.turns = 1; // no TURNs: AfterLastTurn expects none
+    memset(&sBot, 0, sizeof(sBot));
+    sBot.s = s;
+    sBot.seq = TRACE_SEQ;
+    CheckInPreset(2, ATLAS);
+    gHostMailbox.host.caps = HOST_CAPS; // 219
+    gSaveBlock2Ptr->optionsBattleSceneOff = TRUE;
+    gSaveBlock2Ptr->optionsTextSpeed = OPTIONS_TEXT_SPEED_FAST;
+    EXPECT_EQ(Lineup(++sBot.seq, 0, 4, 3, 0, 5, ATLAS), HOST_OK);
+    LineupPayload(p, 1, 2, 1, 2, 5, NOVA);
+    if (s->z)
+    {
+        // r05_cmd_lineup_nova_z.bin: rental 1 (Samurott-Hisui) holds Waterium Z.
+        PlazaPreset(&team, NOVA);
+        memset(team.name, 0, sizeof(team.name));
+        team.name[0] = EOS;
+        team.mons[1].item = ITEM_WATERIUM_Z;
+        PlazaPackTeam(&wire, &team);
+        memcpy(&p[PLAZA_LINEUP_TEAM], wire.bytes, sizeof(wire.bytes));
+    }
+    Send(++sBot.seq, HOST_CMD_LINEUP, p, PLAZA_LINEUP_SIZE);
+    EXPECT_EQ(gHostMailbox.reply.status, HOST_OK);
+    EXPECT_EQ(Match(++sBot.seq, HOST_CMD_START, MATCH_ID, s->mode, 0), HOST_OK);
+    EXPECT(PlazaExhibitionBattlePending());
+    EXPECT_EQ(Match(++sBot.seq, HOST_CMD_FINISH, MATCH_ID, PLAZA_OUTCOME_SIDE0, 0), HOST_BAD_STATE); // unplayed
+    EXPECT_EQ(BotLegal(0, 1), HOST_BAD_STATE); // the battle is not running yet
+    PlazaExhibitionPrepareBattle(CB2_PlazaBattleTestEnd);
+    EXPECT(PlazaBattleActive());
+    gTestRunnerFrameHook = HostBot;
+    SetMainCallback2(CB2_InitBattle);
+}
+
+static void PlazaBattle_TearDown(void *data)
+{
+    (void)data;
+    gTestRunnerFrameHook = NULL;
+    EndPlaza();
+    TestFreeConfigData();
+}
+
+static bool32 PlazaBattle_CheckProgress(void *data)
+{
+    bool32 progress = sBot.progress != sBot.lastProgress;
+    (void)data;
+    sBot.lastProgress = sBot.progress;
+    return progress;
+}
+
+static const struct TestRunner sPlazaBattleRunner =
+{
+    .setUp = PlazaBattle_SetUp,
+    .run = PlazaBattle_Run,
+    .tearDown = PlazaBattle_TearDown,
+    .checkProgress = PlazaBattle_CheckProgress,
+};
+
+#define PLAZA_BATTLE_TEST(_name, _mode, _z, _variant) \
+    static const struct PlazaBattleScenario CAT(sScenario, __LINE__) = \
+    { \
+        .battle = {.type = BATTLE_TEST_SINGLES}, \
+        .mode = _mode, \
+        .z = _z, \
+        .variant = _variant, \
+    }; \
+    __attribute__((section(".tests"), used)) static const struct Test CAT(sTest, __LINE__) = \
+    { \
+        .name = _name, \
+        .filename = __FILE__, \
+        .runner = &sPlazaBattleRunner, \
+        .sourceLine = __LINE__, \
+        .data = (void *)&CAT(sScenario, __LINE__), \
+    }
+
+PLAZA_BATTLE_TEST("Plaza battle duel: frozen trace through U-turn, a stale reply and Mega, then to a knockout", PLAZA_MODE_DUEL, FALSE, VARIANT_PLAY);
+PLAZA_BATTLE_TEST("Plaza battle duel: seat 1 forfeits request 5, then ABORT is no contest", PLAZA_MODE_DUEL, FALSE, VARIANT_FORFEIT);
+PLAZA_BATTLE_TEST("Plaza battle duel: Waterium Z lists Water Z-moves and Hydro Vortex is used once", PLAZA_MODE_DUEL, TRUE, VARIANT_PLAY);
+PLAZA_BATTLE_TEST("Plaza battle duel: trapped, disabled and Struggle choices come from the battle state", PLAZA_MODE_DUEL, FALSE, VARIANT_STRESS);
+PLAZA_BATTLE_TEST("Plaza battle Plaza mode: the local seat is prompted and seat 1 is the native AI", PLAZA_MODE_PLAZA, FALSE, VARIANT_PLAY);
+
+TEST("Plaza battle co-op stays E04 under caps 219 until Sync 05 (provisional)")
+{
+    u8 p[PLAZA_LEGAL_SIZE] = {0};
+
+    CheckInAtlas(2);
+    gHostMailbox.host.caps = HOST_CAPS;
+    EXPECT_EQ(Lineup(24, 0, 4, 3, 0, 5, ATLAS), HOST_OK);
+    EXPECT_EQ(Lineup(25, 1, 2, 1, 2, 5, NOVA), HOST_OK);
+    EXPECT_EQ(Match(26, HOST_CMD_START, MATCH_ID, PLAZA_MODE_COOP, 0), HOST_OK);
+    EXPECT(!PlazaExhibitionBattlePending());
+    PutU32(p, MATCH_ID);
+    PutU32(p + 4, 1);
+    Send(27, HOST_CMD_LEGAL, p, PLAZA_LEGAL_SIZE);
+    EXPECT_EQ(gHostMailbox.reply.status, HOST_BAD_STATE);
+    EXPECT_EQ(Match(28, HOST_CMD_FINISH, MATCH_ID, PLAZA_OUTCOME_SIDE1, 0), HOST_OK);
+    EndPlaza();
+}
+
+TEST("Plaza battle commands need bit 4 and check payload before state")
+{
+    u8 p[PLAZA_ACTION_SIZE] = {0};
+
+    CheckInAtlas(2);
+    PutU32(p, MATCH_ID);
+    PutU32(p + 4, 1);
+    p[9] = PLAZA_CHOICE_MOVE;
+    Send(30, HOST_CMD_ACTION, p, PLAZA_ACTION_SIZE); // caps 203
+    EXPECT_EQ(gHostMailbox.reply.status, HOST_BAD_STATE);
+    gHostMailbox.host.caps = HOST_CAPS;
+    Send(31, HOST_CMD_ACTION, p, PLAZA_ACTION_SIZE - 1);
+    EXPECT_EQ(gHostMailbox.reply.status, HOST_BAD_LENGTH);
+    p[10] = 4; // move slot out of range
+    Send(32, HOST_CMD_ACTION, p, PLAZA_ACTION_SIZE);
+    EXPECT_EQ(gHostMailbox.reply.status, HOST_INVALID);
+    p[10] = 0;
+    p[11] = 1; // target must be 0 in singles
+    Send(33, HOST_CMD_ACTION, p, PLAZA_ACTION_SIZE);
+    EXPECT_EQ(gHostMailbox.reply.status, HOST_INVALID);
+    p[11] = 0;
+    p[9] = PLAZA_CHOICE_FORFEIT + 1;
+    Send(34, HOST_CMD_ACTION, p, PLAZA_ACTION_SIZE);
+    EXPECT_EQ(gHostMailbox.reply.status, HOST_INVALID);
+    p[9] = PLAZA_CHOICE_FORFEIT;
+    Send(35, HOST_CMD_ACTION, p, PLAZA_ACTION_SIZE); // no match
+    EXPECT_EQ(gHostMailbox.reply.status, HOST_BAD_STATE);
+    EXPECT(!PlazaBattleActive());
     EndPlaza();
 }

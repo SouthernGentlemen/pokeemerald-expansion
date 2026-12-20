@@ -53,6 +53,21 @@ enum TrainerPicID PlazaPic(u32 look);
 // The rules PlazaValid applies, one at a time, for the catalog digest test.
 u32 PlazaItemCounter(u32 item);
 bool32 PlazaLegalMove(u32 set, u32 move);
+
+// E05 engine hooks (src/plaza_battle.h). Engine files call them through
+// PLAZA_HOOK on an existing line, so the standalone cartridge keeps every
+// line number its asserts embed and compiles none of this.
+struct Trainer;
+bool32 PlazaBattleActive(void);
+void PlazaBattleFrame(void);
+bool32 PlazaBattleTakeCommand(u32 battler);
+const struct Trainer *PlazaBattleTrainer(u16 trainerId);
+bool32 PlazaExhibitionBattlePending(void);
+void BattleSetup_StartPlazaExhibition(void);
+void PlazaBattleEndNow(void);
+#define PLAZA_HOOK(...) __VA_ARGS__
+#else
+#define PLAZA_HOOK(...)
 #endif
 
 #endif

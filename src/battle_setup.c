@@ -2294,3 +2294,26 @@ void CreateTrainerPartyForPlayer(void)
     gPartnerTrainerId = gSpecialVar_0x8004;
     CreateNPCTrainerPartyFromTrainer(gParties[B_TRAINER_PLAYER], GetTrainerStructFromId(gSpecialVar_0x8004));
 }
+
+#if PLAZA_EXPORTS
+#include "plaza_exhibition.h"
+
+static void CB2_EndPlazaExhibitionBattle(void)
+{
+    CpuFill16(0, (void *)(BG_PLTT), BG_PLTT_SIZE);
+    ResetOamRange(0, 128);
+    SetMainCallback2(CB2_ReturnToField);
+    gFieldCallback = FieldCB_ReturnToFieldNoScriptCheckMusic;
+}
+
+// E05: the exhibition battle enters from the field like DoStandardWildBattle;
+// plaza_battle.h sets the battle up and records the outcome before this returns.
+void BattleSetup_StartPlazaExhibition(void)
+{
+    LockPlayerFieldControls();
+    FreezeObjectEvents();
+    StopPlayerAvatar();
+    PlazaExhibitionPrepareBattle(CB2_EndPlazaExhibitionBattle);
+    CreateBattleStartTask(B_TRANSITION_BLUR, 0);
+}
+#endif

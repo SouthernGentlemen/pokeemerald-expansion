@@ -20,6 +20,7 @@ static void ReinitCallbacks(void);
 static void ResetGlobalVariables(void);
 
 EWRAM_DATA struct TestRunnerState gTestRunnerState;
+void (*gTestRunnerFrameHook)(void) = NULL;
 EWRAM_DATA struct FunctionTestRunnerState *gFunctionTestRunnerState;
 
 enum {
@@ -356,6 +357,7 @@ top:
 
     case STATE_REPORT_RESULT:
         REG_TM2CNT_H = 0;
+        gTestRunnerFrameHook = NULL;
 
         gTestRunnerState.state = STATE_NEXT_TEST;
 

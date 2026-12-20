@@ -1604,7 +1604,7 @@ u8 GetImprisonedMovesCount(enum BattlerId battler, enum Move move)
 
 u32 GetBattlerAffectionHearts(enum BattlerId battler)
 {
-    if (!IsOnPlayerSide(battler)
+    if (PLAZA_HOOK(PlazaBattleActive() ||) !IsOnPlayerSide(battler) // exhibition rentals have no affection
      || gBattleStruct->battlerState[battler].notOnField
      || gSpecialStatuses[battler].attackerInParty)
         return AFFECTION_NO_HEARTS;
@@ -5708,7 +5708,7 @@ u32 GetBattleMoveTarget(enum Move move, enum MoveTarget moveTarget)
 }
 
 enum Obedience GetAttackerObedienceForAction(void)
-{
+{   PLAZA_HOOK(if (PlazaBattleActive()) return OBEYS;) // exhibition rentals always obey
     s32 rnd;
     s32 calc;
     u8 obedienceLevel = 0;

@@ -1668,7 +1668,7 @@ static enum BattlerId GetBattlerFromPlayerPartyId(enum PartySlot partyId)
 
 static void Cmd_getexp(void)
 {
-    CMD_ARGS(u8 battler);
+    CMD_ARGS(u8 battler); PLAZA_HOOK(if (PlazaBattleActive()) { gBattlescriptCurrInstr = cmd->nextInstr; return; }) // no exhibition exp or EVs
 
     enum HoldEffect holdEffect;
     s32 stringId;

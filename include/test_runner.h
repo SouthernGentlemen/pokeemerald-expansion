@@ -11,6 +11,10 @@ extern const bool8 gTestRunnerSkipIsFail;
 
 #if TESTING
 
+// Called once per main-loop iteration after the callbacks, where host builds run
+// HostInterface_Update; a test that plays the host sets it and clears it after.
+extern void (*gTestRunnerFrameHook)(void);
+
 enum Gimmick;
 
 void TestRunner_Battle_RecordAbilityPopUp(enum BattlerId battlerId, enum Ability ability);

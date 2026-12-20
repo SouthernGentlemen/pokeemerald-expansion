@@ -2741,7 +2741,7 @@ void BeginBattleIntro(void)
 
 static void BattleMainCB1(void)
 {
-    gBattleMainFunc();
+    PLAZA_HOOK(PlazaBattleFrame();) gBattleMainFunc();
     for (enum BattlerId battler = 0; battler < gBattlersCount; battler++)
         gBattlerControllerFuncs[battler](battler);
 }
@@ -5858,3 +5858,11 @@ void BattleDebug_LostBattle(void)
     gBattleOutcome |= B_OUTCOME_LOST;
     gBattleMainFunc = sEndTurnFuncsTable[gBattleOutcome & 0x7F];
 }
+
+#if PLAZA_EXPORTS
+// E05: a forfeit ends the battle at once; the turn's other actions do not run.
+void PlazaBattleEndNow(void)
+{
+    gBattleMainFunc = sEndTurnFuncsTable[gBattleOutcome & 0x7F];
+}
+#endif

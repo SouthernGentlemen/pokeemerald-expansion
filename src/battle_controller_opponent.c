@@ -120,7 +120,7 @@ void SetControllerToOpponent(enum BattlerId battler)
 
 static void OpponentBufferRunCommand(enum BattlerId battler)
 {
-    if (IsBattleControllerActiveOnLocal(battler))
+    if (PLAZA_HOOK(!PlazaBattleTakeCommand(battler) &&) IsBattleControllerActiveOnLocal(battler))
     {
         if (gBattleResources->bufferA[battler][0] < ARRAY_COUNT(sOpponentBufferCommands))
             sOpponentBufferCommands[gBattleResources->bufferA[battler][0]](battler);

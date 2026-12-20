@@ -1687,7 +1687,7 @@ void CB1_Overworld(void)
         // Never inspect a temporary battle lineup or a gate exchange during its fade.
         if (!ArePlayerFieldControlsLocked() && !ScriptContext_IsEnabled())
         {
-            PlazaRecover();
+            PlazaRecover(); PLAZA_HOOK(if (PlazaExhibitionBattlePending() && IsPlayerStandingStill()) { BattleSetup_StartPlazaExhibition(); return; }) // E05
             if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_LITTLEROOT_TOWN_TEST_AREA)
              && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_LITTLEROOT_TOWN_TEST_AREA)
              && gSaveBlock1Ptr->pos.y < PLAZA_LOBBY_Y && !PlazaActive())
