@@ -40,6 +40,10 @@
 #include "title_screen.h"
 #include "window.h"
 #include "mystery_gift_menu.h"
+#if HOST_INTERFACE || TESTING
+#include "host_interface.h"
+#include "host_platform.h"
+#endif
 
 /*
  * Main menu state machine
@@ -267,6 +271,10 @@ static const u8 gText_MainMenuOption[] = _("OPTION");
 static const u8 gText_MainMenuMysteryGift[] = _("MYSTERY GIFT");
 static const u8 gText_MainMenuMysteryGift2[] = _("MYSTERY GIFT");
 static const u8 gText_MainMenuMysteryEvents[] = _("MYSTERY EVENTS");
+#if HOST_INTERFACE || TESTING
+static const u8 sText_MainMenuPasskey[] = _("PASSKEY");
+static const u8 sText_MainMenuLinkCode[] = _("LINK CODE");
+#endif
 static const u8 gText_WirelessNotConnected[] = _("The Wireless Adapter is not\nconnected.");
 static const u8 gText_MysteryGiftCantUse[] = _("MYSTERY GIFT can't be used while\nthe Wireless Adapter is attached.");
 static const u8 gText_MysteryEventsCantUse[] = _("MYSTERY EVENTS can't be used while\nthe Wireless Adapter is attached.");
@@ -543,7 +551,11 @@ enum
     ACTION_MYSTERY_GIFT,
     ACTION_MYSTERY_EVENTS,
     ACTION_EREADER,
-    ACTION_INVALID
+    ACTION_INVALID,
+#if HOST_INTERFACE || TESTING
+    ACTION_PASSKEY,
+    ACTION_LINK_CODE,
+#endif
 };
 
 #define MAIN_MENU_BORDER_TILE   0x1D5
@@ -638,6 +650,102 @@ static u32 InitMainMenu(bool8 returningFromOptionsMenu)
 #define tItemCount data[12]
 #define tScrollArrowTaskId data[13]
 #define tIsScrolled data[14]
+
+#if HOST_INTERFACE || TESTING
+// E07 web main menu (R6): CONTINUE (only with a save), NEW GAME, OPTION, then
+// PASSKEY and LINK CODE when offered, in place of both Mystery rows. With a save
+// the rows reuse the native 3-, 4- and 5-row shapes; without one they are single
+// rows in windows 0, 1, 3 and 4. Without the offer the menu is native.
+#define HOST_MENU_ROWS 5
+static EWRAM_DATA u8 sHostRows[HOST_MENU_ROWS] = {0};
+static EWRAM_DATA u8 sHostRowCount = 0;
+static const u8 sHostSaveWindows[HOST_MENU_ROWS] = {2, 3, 4, 5, 6};
+static const u8 sHostNoSaveWindows[HOST_MENU_ROWS - 1] = {0, 1, 3, 4};
+
+static const u8 *HostRowText(u32 action)
+{
+    switch (action)
+    {
+    case ACTION_CONTINUE:
+        return gText_MainMenuContinue;
+    case ACTION_OPTION:
+        return gText_MainMenuOption;
+    case ACTION_PASSKEY:
+        return sText_MainMenuPasskey;
+    case ACTION_LINK_CODE:
+        return sText_MainMenuLinkCode;
+    default:
+        return gText_MainMenuNewGame;
+    }
+}
+
+// After the native code chose tMenuType from the save. Returns TRUE when the web
+// rows replace the native ones; it then sets the layout, rows and cursor.
+static bool32 HostMenu_Setup(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+    bool32 save = tMenuType != HAS_NO_SAVED_GAME;
+    u32 n = 0, row = HostPlatform_MainMenuRow(), option;
+
+    sHostRowCount = 0;
+    if (!HostPlatform_Offered(HOST_OFFER_PASSKEY | HOST_OFFER_LINK_CODE))
+        return FALSE;
+    if (save)
+        sHostRows[n++] = ACTION_CONTINUE;
+    sHostRows[n++] = ACTION_NEW_GAME;
+    option = n;
+    sHostRows[n++] = ACTION_OPTION;
+    if (HostPlatform_Offered(HOST_OFFER_PASSKEY))
+        sHostRows[n++] = ACTION_PASSKEY;
+    if (HostPlatform_Offered(HOST_OFFER_LINK_CODE))
+        sHostRows[n++] = ACTION_LINK_CODE;
+    sHostRowCount = n;
+    tMenuType = save ? HAS_SAVED_GAME + (n - 3) : HAS_NO_SAVED_GAME;
+    tItemCount = n;
+    if (sCurrItemAndOptionMenuCheck & OPTION_MENU_FLAG)
+        tCurrItem = option;
+    else if (row < n)
+        tCurrItem = row; // back from PASSKEY or LINK CODE
+    else
+        tCurrItem = (sCurrItemAndOptionMenuCheck < n) ? sCurrItemAndOptionMenuCheck : 0;
+    sCurrItemAndOptionMenuCheck = tCurrItem;
+    return TRUE;
+}
+
+static void HostMenu_Draw(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+    bool32 save = tMenuType != HAS_NO_SAVED_GAME;
+    const u8 *windows = save ? sHostSaveWindows : sHostNoSaveWindows;
+    u32 i;
+
+    for (i = 0; i < sHostRowCount; i++)
+    {
+        FillWindowPixelBuffer(windows[i], PIXEL_FILL(0xA));
+        AddTextPrinterParameterized3(windows[i], FONT_NORMAL, 0, 1, sTextColor_Headers, TEXT_SKIP_DRAW, HostRowText(sHostRows[i]));
+    }
+    if (save)
+        MainMenu_FormatSavegameText();
+    for (i = 0; i < sHostRowCount; i++)
+    {
+        PutWindowTilemap(windows[i]);
+        CopyWindowToVram(windows[i], COPYWIN_GFX);
+        DrawMainMenuWindowBorder(&sWindowTemplates_MainMenu[windows[i]], MAIN_MENU_BORDER_TILE);
+    }
+    if (tMenuType == HAS_MYSTERY_EVENTS)
+    {
+        tScrollArrowTaskId = AddScrollIndicatorArrowPair(&sScrollArrowsTemplate_MainMenu, &sCurrItemAndOptionMenuCheck);
+        gTasks[tScrollArrowTaskId].func = Task_ScrollIndicatorArrowPairOnMainMenu;
+        if (sCurrItemAndOptionMenuCheck == 4)
+        {
+            ChangeBgY(0, 0x2000, BG_COORD_ADD);
+            ChangeBgY(1, 0x2000, BG_COORD_ADD);
+            tIsScrolled = TRUE;
+            gTasks[tScrollArrowTaskId].data[15] = TRUE; // tArrowTaskIsScrolled
+        }
+    }
+}
+#endif
 #define tWirelessAdapterConnected data[15]
 
 #define tArrowTaskIsScrolled data[15]   // For scroll indicator arrow task
@@ -689,6 +797,10 @@ static void Task_MainMenuCheckSaveFile(u8 taskId)
             gTasks[taskId].func = Task_WaitForSaveFileErrorWindow;
             break;
         }
+#if HOST_INTERFACE || TESTING
+        if (HostMenu_Setup(taskId))
+            return;
+#endif
         if (sCurrItemAndOptionMenuCheck & OPTION_MENU_FLAG)   // are we returning from the options menu?
         {
             switch (tMenuType)  // if so, highlight the OPTIONS item
@@ -797,6 +909,14 @@ static void Task_DisplayMainMenu(u8 taskId)
             LoadPalette(&palette, BG_PLTT_ID(15) + 1, PLTT_SIZEOF(1));
         }
 
+#if HOST_INTERFACE || TESTING
+        if (sHostRowCount)
+        {
+            HostMenu_Draw(taskId);
+            gTasks[taskId].func = Task_HighlightSelectedMainMenuItem;
+            return;
+        }
+#endif
         switch (gTasks[taskId].tMenuType)
         {
         case HAS_NO_SAVED_GAME:
@@ -971,6 +1091,11 @@ static void Task_HandleMainMenuAPressed(u8 taskId)
         ClearStdWindowAndFrame(6, TRUE);
         ClearStdWindowAndFrame(7, TRUE);
         wirelessAdapterConnected = IsWirelessAdapterConnected();
+#if HOST_INTERFACE || TESTING
+        if (sHostRowCount)
+            action = sHostRows[gTasks[taskId].tCurrItem];
+        else
+#endif
         switch (gTasks[taskId].tMenuType)
         {
         case HAS_NO_SAVED_GAME:
@@ -1116,6 +1241,18 @@ static void Task_HandleMainMenuAPressed(u8 taskId)
             SetMainCallback2(CB2_InitEReader);
             DestroyTask(taskId);
             break;
+#if HOST_INTERFACE || TESTING
+        case ACTION_PASSKEY:
+        case ACTION_LINK_CODE:
+        {
+            u32 row = gTasks[taskId].tCurrItem;
+            DestroyTask(taskId);
+            FreeAllWindowBuffers();
+            sCurrItemAndOptionMenuCheck = 0;
+            HostPlatform_StartMenuExchange(action == ACTION_PASSKEY ? HOST_EXCHANGE_PASSKEY : HOST_EXCHANGE_LINK_CODE, row);
+            return;
+        }
+#endif
         case ACTION_INVALID:
             gTasks[taskId].tCurrItem = 0;
             gTasks[taskId].func = Task_DisplayMainMenuInvalidActionError;
@@ -1202,6 +1339,14 @@ static void Task_DisplayMainMenuInvalidActionError(u8 taskId)
 static void HighlightSelectedMainMenuItem(enum PartyMenuType menuType, u8 selectedMenuItem, s16 isScrolled)
 {
     SetGpuReg(REG_OFFSET_WIN0H, MENU_WIN_HCOORDS);
+#if HOST_INTERFACE || TESTING
+    // Web rows without a save use windows 0, 1, 3 and 4.
+    if (sHostRowCount && (u32)menuType == HAS_NO_SAVED_GAME && selectedMenuItem >= 2)
+    {
+        SetGpuReg(REG_OFFSET_WIN0V, selectedMenuItem == 2 ? MENU_WIN_VCOORDS(3) : MENU_WIN_VCOORDS(4));
+        return;
+    }
+#endif
 
     switch (menuType)
     {

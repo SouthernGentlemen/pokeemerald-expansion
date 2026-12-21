@@ -204,9 +204,20 @@ Plaza_BusyText:
 	.string "A match is in progress.$"
 #endif
 
+@ The Shared-world line appears only when the host offers WORLD_GUIDE (E07).
 Plaza_Guide::
 	lockall
 	msgbox Plaza_GuideText, MSGBOX_DEFAULT
+#if HOST_INTERFACE || TESTING
+	specialvar VAR_RESULT, HostPlatform_WorldGuide
+	goto_if_eq VAR_RESULT, FALSE, Plaza_GuideLocal
+	msgbox Plaza_GuideWorldText, MSGBOX_DEFAULT
+	releaseall
+	end
+
+Plaza_GuideLocal:
+#endif
+	msgbox Plaza_GuideLocalText, MSGBOX_DEFAULT
 	releaseall
 	end
 
@@ -218,6 +229,13 @@ Plaza_GuideText:
 	.string "North: Held items, Megas and Z.\n"
 	.string "West: Berries, TMs and Stylist.\p"
 	.string "East: Supplies, Natures, EVs and IVs.\n"
-	.string "South: Moves, Teams and Abilities.\p"
+	.string "South: Moves, Teams and Abilities.$"
+
+#if HOST_INTERFACE || TESTING
+Plaza_GuideWorldText:
 	.string "Challenge a trainer in Shared world.\n"
+	.string "Ban one, then pick three. Lead first!$"
+#endif
+
+Plaza_GuideLocalText:
 	.string "Ban one, then pick three. Lead first!$"

@@ -1,4 +1,6 @@
 #include "global.h"
+#include "host_interface.h"
+#include "host_platform.h"
 #include "clock.h"
 #include "new_game.h"
 #include "random.h"
@@ -95,6 +97,9 @@ void CopyTrainerId(u8 *dst, u8 *src)
 static void InitPlayerTrainerId(void)
 {
     u32 trainerId = (Random() << 16) | GetGeneratedTrainerIdLower();
+#if HOST_INTERFACE || TESTING
+    HostPlatform_ConsumeTrainerId(&trainerId); // R2: the host's account-hash ID, once
+#endif
     SetTrainerId(trainerId, gSaveBlock2Ptr->playerTrainerId);
 }
 

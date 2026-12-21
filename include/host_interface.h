@@ -23,10 +23,11 @@
 #define HOST_CAP_PACING     (1 << 2) // E06: speed control and pacing counters (below)
 #define HOST_CAP_COMMANDS   (1 << 3)
 #define HOST_CAP_BATTLE     (1 << 4) // E05: LEGAL, ACTION, prompts and outcomes (plaza_exhibition.h)
-#define HOST_CAP_MENU       (1 << 5) // Reserved for E07.
+#define HOST_CAP_MENU       (1 << 5) // E07: OFFER, PLATFORM_REPLY, TRAINER_ID, IDENTITY (host_platform.h)
 #define HOST_CAP_ROSTER     (1 << 6)
 #define HOST_CAP_EXHIBITION (1 << 7) // E04: LINEUP, START, FINISH and ABORT (plaza_exhibition.h)
-#define HOST_CAPS (HOST_CAP_SESSION | HOST_CAP_APPEARANCE | HOST_CAP_PACING | HOST_CAP_COMMANDS | HOST_CAP_BATTLE | HOST_CAP_ROSTER | HOST_CAP_EXHIBITION)
+#define HOST_CAPS (HOST_CAP_SESSION | HOST_CAP_APPEARANCE | HOST_CAP_PACING | HOST_CAP_COMMANDS | HOST_CAP_BATTLE \
+                 | HOST_CAP_MENU | HOST_CAP_ROSTER | HOST_CAP_EXHIBITION)
 
 #define HOST_WRITER_ENGINE 0
 #define HOST_WRITER_HOST   1
@@ -63,6 +64,11 @@ enum HostCommandId
     // Field matches need HOST_CAP_EXHIBITION and HOST_CAP_BATTLE; payloads in plaza_exhibition.h.
     HOST_CMD_FIELD_LEAD = 0x0024,  // len 0; reply lead record[28], party slot, partyCount, pad[2]
     HOST_CMD_FIELD_START = 0x0025, // len 44; reply matchId, mode, localSide, slot, cpuPair, species[2], cpuSpecies[2]
+    // Platform commands need HOST_CAP_MENU; payloads in host_platform.h.
+    HOST_CMD_OFFER = 0x0040,          // len 8: u32 generation, u32 actions; reply the same
+    HOST_CMD_PLATFORM_REPLY = 0x0041, // len 13-212; reply u32 generation, u32 exchangeId, step, state, pad[2]
+    HOST_CMD_TRAINER_ID = 0x0042,     // len 8: u32 otId, u8 1, pad[3]; reply echoes it
+    HOST_CMD_IDENTITY = 0x0043,       // len 0; reply otId, name[8], gender, saveStatus, trainerIdPending, 0
 };
 
 enum HostStatus
@@ -128,7 +134,14 @@ struct HostSession
     u16 turns, pad2;
     u32 lastRequestId;
     u8 field, seatsAlive;  // field matches only: 1, and a bit per seat whose lead stands
-    u8 reserved[62];
+    u8 pad3[2];
+    // E07, with HOST_CAP_MENU only: the current exchange (host_platform.h); no text.
+    struct HostExchange
+    {
+        u32 generation, exchangeId;
+        u8 action, step, state, answer;
+    } exchange;
+    u8 reserved[48];
 };
 
 struct HostAppearance

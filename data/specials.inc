@@ -641,3 +641,6 @@ gSpecials::
 	def_special ShowTestEVEditor, waitstate=1
 	def_special ShowPlazaMenu, waitstate=1
 	def_special PlazaGate
+#if HOST_INTERFACE || TESTING
+	def_special HostPlatform_WorldGuide
+#endif

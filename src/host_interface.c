@@ -3,6 +3,7 @@
 
 #if HOST_INTERFACE || TESTING
 #include "host_catalog.h"
+#include "host_platform.h"
 #include "main.h"
 #include "plaza_exhibition.h"
 #include "plaza_transport.h"
@@ -62,7 +63,10 @@ ASSERT_FIELD(HostSession, turns, 56);
 ASSERT_FIELD(HostSession, lastRequestId, 60);
 ASSERT_FIELD(HostSession, field, 64);
 ASSERT_FIELD(HostSession, seatsAlive, 65);
-ASSERT_FIELD(HostSession, reserved, 66);
+ASSERT_FIELD(HostSession, pad3, 66);
+ASSERT_FIELD(HostSession, exchange, 68);
+ASSERT_FIELD(HostSession, reserved, 80);
+STATIC_ASSERT(sizeof(struct HostExchange) == 12, HostExchangeSize);
 STATIC_ASSERT(sizeof(struct HostSession) == 128, HostSessionSize);
 ASSERT_FIELD(HostAppearance, trainerLook, 4);
 ASSERT_FIELD(HostAppearance, graphicsId, 6);
@@ -101,6 +105,8 @@ STATIC_ASSERT(sizeof(struct HostDescriptor) == 72, HostDescriptorSize);
 STATIC_ASSERT(PLAZA_WIRE_TEAM_SIZE <= HOST_COMMAND_PAYLOAD, HostTeamFitsCommand);
 STATIC_ASSERT(PLAZA_LINEUP_SIZE == 188 && PLAZA_LINEUP_SIZE <= HOST_COMMAND_PAYLOAD, HostLineupFitsCommand);
 STATIC_ASSERT(16 + 4 * PLAZA_LEGAL_MAX <= HOST_REPLY_PAYLOAD, HostLegalFitsReply);
+STATIC_ASSERT(HOST_PLATFORM_MAX <= HOST_COMMAND_PAYLOAD, HostPlatformReplyFitsCommand);
+STATIC_ASSERT(HOST_IDENTITY_REPLY <= HOST_REPLY_PAYLOAD, HostIdentityFitsReply);
 
 EWRAM_DATA ALIGNED(32) struct HostMailbox gHostMailbox = {0};
 
@@ -169,6 +175,7 @@ void HostInterface_Init(void)
     memset(&gHostCounters, 0, sizeof(gHostCounters));
     gHostPassUpdates = 0;
     memset(&gPlazaExhibition, 0, sizeof(gPlazaExhibition)); // A reset ends any match.
+    HostPlatform_Init(); // and forgets the offer, the pending trainer ID and any exchange
     ClearWords(&mb->header, sizeof(mb->header));
     ClearWords(&mb->reply, sizeof(mb->reply));
     ClearWords(&mb->session, sizeof(mb->session));
@@ -222,6 +229,26 @@ static enum HostStatus Exhibition(volatile struct HostMailbox *mb, u32 caps, u32
         payload[i] = mb->command.payload[i];
     PlazaExhibitionSetCaps(caps);
     status = handler(payload, reply, &n);
+    if (status == HOST_OK)
+    {
+        for (u32 i = 0; i < n; i++)
+            mb->reply.payload[i] = reply[i];
+        *replyLen = n;
+    }
+    return status;
+}
+
+// Platform commands (E07) take a variable length, so the handler sees the length first.
+static enum HostStatus Platform(volatile struct HostMailbox *mb, u32 caps, u16 id, u16 len, u16 *replyLen)
+{
+    u8 payload[HOST_PLATFORM_MAX];
+    u8 reply[HOST_REPLY_PAYLOAD] = {0};
+    u16 n = 0;
+    enum HostStatus status;
+
+    for (u32 i = 0; i < len && i < sizeof(payload); i++)
+        payload[i] = mb->command.payload[i];
+    status = HostPlatform_Command(id, len, payload, reply, &n, caps);
     if (status == HOST_OK)
     {
         for (u32 i = 0; i < n; i++)
@@ -293,6 +320,12 @@ static void HandleCommand(volatile struct HostMailbox *mb, u32 seq, u32 caps)
         case HOST_CMD_FIELD_START:
             status = Exhibition(mb, caps, HOST_CAP_EXHIBITION | HOST_CAP_BATTLE, len, PLAZA_FIELD_START_SIZE, PlazaFieldStart, &replyLen);
             break;
+        case HOST_CMD_OFFER:
+        case HOST_CMD_PLATFORM_REPLY:
+        case HOST_CMD_TRAINER_ID:
+        case HOST_CMD_IDENTITY:
+            status = Platform(mb, caps, id, len, &replyLen);
+            break;
         default:
             status = HOST_BAD_ID;
             break;
@@ -305,7 +338,7 @@ static void HandleCommand(volatile struct HostMailbox *mb, u32 seq, u32 caps)
     mb->reply.seq = seq;
 }
 
-static void WriteSession(volatile struct HostSession *s)
+static void WriteSession(volatile struct HostSession *s, u32 caps)
 {
     u32 seq = s->seq | 1;
     s->seq = seq;
@@ -360,6 +393,24 @@ static void WriteSession(volatile struct HostSession *s)
     s->turns = b->outcome ? b->turns : 0;
     s->pad2 = 0;
     s->lastRequestId = b->outcome ? b->lastRequestId : 0;
+    // Bytes 68-79: the current exchange, with HOST_CAP_MENU only; no text.
+    s->pad3[0] = s->pad3[1] = 0;
+    if (caps & HOST_CAP_MENU)
+    {
+        struct HostExchangeSnapshot x;
+        HostPlatform_Snapshot(&x);
+        s->exchange.generation = x.generation;
+        s->exchange.exchangeId = x.exchangeId;
+        s->exchange.action = x.action;
+        s->exchange.step = x.step;
+        s->exchange.state = x.state;
+        s->exchange.answer = x.answer;
+    }
+    else
+    {
+        s->exchange.generation = s->exchange.exchangeId = 0;
+        s->exchange.action = s->exchange.step = s->exchange.state = s->exchange.answer = 0;
+    }
     s->seq = seq + 1;
 }
 
@@ -389,8 +440,9 @@ void HostInterface_Update(void)
         sHost.lastSeq = seq;
         HandleCommand(mb, seq, caps);
     }
+    HostPlatform_Tick(caps);
     if (caps & HOST_CAP_SESSION)
-        WriteSession(&mb->session);
+        WriteSession(&mb->session, caps);
     if (caps & HOST_CAP_APPEARANCE)
         WriteAppearance(&mb->appearance);
 }

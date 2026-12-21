@@ -164,7 +164,9 @@ u32 PlazaExhibitionStart(const u8 *p, u8 *reply, u16 *replyLen)
     u32 matchId = ReadU32(p);
     u32 mode = p[4], local = p[5];
 
-    if (!matchId || mode == PLAZA_MODE_NONE || mode >= PLAZA_MODE_COUNT || local >= PLAZA_SIDES || p[6] || p[7])
+    // E07: byte 6 is the opponent's look; one outside the table gives 4.
+    if (!matchId || mode == PLAZA_MODE_NONE || mode >= PLAZA_MODE_COUNT || local >= PLAZA_SIDES
+     || p[6] >= gTrainerLookTable.count || p[7])
         return HOST_INVALID;
     if (EX.state == PLAZA_EXHIBITION_ACTIVE || EX.staged != BOTH_SIDES || !Ready() || !RentalParty())
         return HOST_BAD_STATE;
@@ -184,6 +186,7 @@ u32 PlazaExhibitionStart(const u8 *p, u8 *reply, u16 *replyLen)
     EX.matchId = matchId;
     EX.mode = mode;
     EX.localSide = local;
+    EX.look = p[6];
     EX.state = PLAZA_EXHIBITION_ACTIVE;
     memset(&EX.battle, 0, sizeof(EX.battle));
     // With bit 4 the engine runs the battle itself as soon as the player is free.

@@ -24,7 +24,8 @@
 #define PLAZA_LINEUP_TEAM  8 // the side's v1 team record (plaza_transport.h)
 #define PLAZA_LINEUP_SIZE  (PLAZA_LINEUP_TEAM + PLAZA_WIRE_TEAM_SIZE)
 
-// START: u32 matchId (nonzero), u8 mode, u8 localSide, u8 pad[2].
+// START: u32 matchId (nonzero), u8 mode, u8 localSide, u8 look, u8 pad.
+// look (E07) is the opponent's index in the catalog's looks, as in FIELD_START; 0 is Brendan.
 // FINISH: u32 matchId, u8 outcome, u8 pad[3].
 // ABORT: u32 matchId (0 for whichever is active), u8 reason, u8 pad[3].
 #define PLAZA_MATCH_SIZE 8
@@ -158,6 +159,7 @@ struct PlazaField
 struct PlazaExhibition
 {
     u8 state, mode, localSide, staged; // staged: bit per side
+    u8 look, pad[3];                   // the opponent's look from START (E07); 0 elsewhere
     u32 matchId;
     struct PlazaBattle battle;
     struct PlazaLineup sides[PLAZA_SIDES];

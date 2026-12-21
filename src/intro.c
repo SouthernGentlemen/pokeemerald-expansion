@@ -1,4 +1,6 @@
 #include "global.h"
+#include "host_interface.h"
+#include "host_platform.h"
 #include "main.h"
 #include "palette.h"
 #include "scanline_effect.h"
@@ -1148,6 +1150,9 @@ void CB2_InitCopyrightScreenAfterBootup(void)
         LoadGameSave(SAVE_NORMAL);
         if (gSaveFileStatus == SAVE_STATUS_EMPTY || gSaveFileStatus == SAVE_STATUS_CORRUPT)
             Sav2_ClearSetDefault();
+#if HOST_INTERFACE
+        HostPlatform_SnapshotIdentity(); // IDENTITY describes this save (E07)
+#endif
         SetPokemonCryStereo(gSaveBlock2Ptr->optionsSound);
         InitHeap(gHeap, HEAP_SIZE);
     }

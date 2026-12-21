@@ -54,6 +54,10 @@
 #include "constants/battle_frontier.h"
 #include "constants/rgb.h"
 #include "constants/songs.h"
+#if HOST_INTERFACE || TESTING
+#include "host_interface.h"
+#include "host_platform.h"
+#endif
 
 // Menu actions
 enum
@@ -73,6 +77,9 @@ enum
     MENU_ACTION_PYRAMID_BAG,
     MENU_ACTION_DEBUG,
     MENU_ACTION_DEXNAV,
+#if HOST_INTERFACE || TESTING
+    MENU_ACTION_LOG_OUT,
+#endif
 };
 
 // Save status
@@ -115,6 +122,11 @@ static bool8 StartMenuBattlePyramidRetireCallback(void);
 static bool8 StartMenuBattlePyramidBagCallback(void);
 static bool8 StartMenuDebugCallback(void);
 static bool8 StartMenuDexNavCallback(void);
+#if HOST_INTERFACE || TESTING
+static bool8 StartMenuLogOutCallback(void);
+static bool8 LogOutExchangeCallback(void);
+EWRAM_DATA static bool8 sLogOut = FALSE;
+#endif
 
 // Menu callbacks
 static bool8 SaveStartCallback(void);
@@ -210,6 +222,9 @@ static const struct MenuAction sStartMenuItems[] =
     [MENU_ACTION_PYRAMID_BAG]     = {gText_MenuBag,     {.u8_void = StartMenuBattlePyramidBagCallback}},
     [MENU_ACTION_DEBUG]           = {sText_MenuDebug,   {.u8_void = StartMenuDebugCallback}},
     [MENU_ACTION_DEXNAV]          = {gText_MenuDexNav,  {.u8_void = StartMenuDexNavCallback}},
+#if HOST_INTERFACE || TESTING
+    [MENU_ACTION_LOG_OUT]         = {gText_MenuLogOut,  {.u8_void = StartMenuLogOutCallback}},
+#endif
 };
 
 static const struct BgTemplate sBgTemplates_LinkBattleSave[] =
@@ -294,7 +309,12 @@ static void BuildStartMenuActions(void)
         // A match keeps its bag and party only in EWRAM, so it cannot be saved.
         if (!PlazaExhibitionActive())
 #endif
+#if HOST_INTERFACE || TESTING
+        // E07 (R5): LOG OUT takes SAVE's place when the host offers it.
+        AddStartMenuAction(HostPlatform_Offered(HOST_OFFER_LOG_OUT) ? MENU_ACTION_LOG_OUT : MENU_ACTION_SAVE);
+#else
         AddStartMenuAction(MENU_ACTION_SAVE);
+#endif
         AddStartMenuAction(MENU_ACTION_OPTION);
         AddStartMenuAction(MENU_ACTION_EXIT);
         return;
@@ -355,7 +375,11 @@ static void BuildNormalStartMenu(void)
         AddStartMenuAction(MENU_ACTION_POKENAV);
 
     AddStartMenuAction(MENU_ACTION_PLAYER);
+#if HOST_INTERFACE || TESTING
+    AddStartMenuAction(HostPlatform_Offered(HOST_OFFER_LOG_OUT) ? MENU_ACTION_LOG_OUT : MENU_ACTION_SAVE);
+#else
     AddStartMenuAction(MENU_ACTION_SAVE);
+#endif
     AddStartMenuAction(MENU_ACTION_OPTION);
     AddStartMenuAction(MENU_ACTION_EXIT);
 }
@@ -661,6 +685,9 @@ static bool8 HandleStartMenuInput(void)
         gMenuCallback = sStartMenuItems[sCurrentStartMenuActions[sStartMenuCursorPos]].func.u8_void;
 
         if (gMenuCallback != StartMenuSaveCallback
+#if HOST_INTERFACE || TESTING
+            && gMenuCallback != StartMenuLogOutCallback
+#endif
             && gMenuCallback != StartMenuExitCallback
             && gMenuCallback != StartMenuDebugCallback
             && gMenuCallback != StartMenuSafariZoneRetireCallback
@@ -774,6 +801,23 @@ static bool8 StartMenuSaveCallback(void)
     return FALSE;
 }
 
+#if HOST_INTERFACE || TESTING
+// LOG OUT (R5) is the native save flow; only a successful save goes on to exchange 4.
+static bool8 StartMenuLogOutCallback(void)
+{
+    sLogOut = TRUE;
+    return StartMenuSaveCallback();
+}
+
+// The save is written, so every end of the exchange, a timeout included, resets.
+static bool8 LogOutExchangeCallback(void)
+{
+    if (HostDialog_Run() != HOST_DIALOG_RUNNING)
+        HostPlatform_Reset();
+    return FALSE;
+}
+#endif
+
 static bool8 StartMenuOptionCallback(void)
 {
     if (!gPaletteFade.active)
@@ -883,7 +927,23 @@ static bool8 SaveStartCallback(void)
 
 static bool8 SaveCallback(void)
 {
+#if HOST_INTERFACE || TESTING
+    u8 status = RunSaveCallback();
+
+    if (status != SAVE_IN_PROGRESS && sLogOut)
+    {
+        sLogOut = FALSE;
+        if (status == SAVE_SUCCESS)
+        {
+            HostPlatform_BeginLogOut();
+            gMenuCallback = LogOutExchangeCallback;
+            return FALSE;
+        }
+    }
+    switch (status)
+#else
     switch (RunSaveCallback())
+#endif
     {
     case SAVE_IN_PROGRESS:
         return FALSE;

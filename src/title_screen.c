@@ -1,4 +1,6 @@
 #include "global.h"
+#include "host_interface.h"
+#include "host_platform.h"
 #include "battle.h"
 #include "config/quickstart.h"
 #include "quickstart.h"
@@ -783,6 +785,20 @@ static void Task_TitleScreenPhase3(u8 taskId)
     if (QUICKSTART && JOY_NEW(SELECT_BUTTON))
         Quickstart();
 
+#if HOST_INTERFACE || TESTING
+    // E07 title gate (R7): with the menu bit and no offer yet Press Start does
+    // nothing; with TITLE offered it opens the TITLE exchange.
+    if ((JOY_NEW(A_BUTTON) || JOY_NEW(START_BUTTON)) && HostPlatform_TitleMode() != HOST_TITLE_NATIVE)
+    {
+        if (HostPlatform_TitleMode() == HOST_TITLE_GATE && HostPlatform_Open(HOST_EXCHANGE_TITLE))
+        {
+            FadeOutBGM(4);
+            BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_WHITEALPHA);
+            SetMainCallback2(CB2_HostTitleGate);
+        }
+    }
+    else
+#endif
     if (JOY_NEW(A_BUTTON) || JOY_NEW(START_BUTTON))
     {
         FadeOutBGM(4);

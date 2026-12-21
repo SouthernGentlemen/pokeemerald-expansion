@@ -357,7 +357,7 @@ void PlazaExhibitionPrepareBattle(MainCallback after)
     else
     {
         sBattleTrainer.trainerClass = TRAINER_CLASS_PKMN_TRAINER_1;
-        sBattleTrainer.trainerPic = TRAINER_PIC_BRENDAN;
+        sBattleTrainer.trainerPic = PlazaPic(EX.look); // START byte 6 (E07); 0 is Brendan
         sBattleTrainer.partySize = PLAZA_PICKS;
         // AI flags only for the native side: Plaza mode's opponent.
         sBattleTrainer.aiFlags = EX.mode == PLAZA_MODE_PLAZA ? AI_FLAG_BASIC_TRAINER : 0;
