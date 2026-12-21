@@ -937,6 +937,7 @@ static void CB2_UiEnd(void)
     ResetPokemonStorageSystem();
     ZeroPlayerPartyMons();
     UnlockPlayerFieldControls();
+    gTextFlags.autoScroll = FALSE;
     gMenuCallback = NULL;
     gSaveFileStatus = sUi.saveStatus;
     gFlashMemoryPresent = TRUE;
@@ -1102,6 +1103,7 @@ static void Ui_Run(void *data)
         gHostMailbox.control.seq = 1;
     }
     gSaveBlock2Ptr->optionsTextSpeed = OPTIONS_TEXT_SPEED_FAST;
+    gTextFlags.autoScroll = TRUE; // as a battle can leave it; host text still waits for a press
     Keys(0);
     SetGpuReg(REG_OFFSET_DISPCNT, 0);
     ResetPaletteFade();

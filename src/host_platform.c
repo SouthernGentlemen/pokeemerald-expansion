@@ -508,6 +508,7 @@ static void PrintMessage(const u8 *text)
     DrawFrame();
     FillWindowPixelBuffer(0, PIXEL_FILL(1));
     StringCopy(gStringVar4, text);
+    gTextFlags.autoScroll = FALSE; // a battle can leave it on; the player turns the pages (R8)
     AddTextPrinterForMessage(TRUE);
     sDialog.stage = DLG_PRINTING;
 }
