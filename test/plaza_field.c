@@ -1,12 +1,15 @@
 #include "global.h"
 #include "battle.h"
 #include "battle_main.h"
+#include "event_data.h"
 #include "host_interface.h"
 #include "load_save.h"
 #include "main.h"
+#include "plaza.h"
 #include "plaza_exhibition.h"
 #include "pokedex.h"
 #include "pokemon_storage_system.h"
+#include "task.h"
 #include "test/battle.h"
 #include "test/test.h"
 #include "test_runner.h"
@@ -879,3 +882,31 @@ FIELD_BATTLE_TEST("Plaza field co-op: a forfeit by either ally loses for the sid
                   9, PLAZA_MODE_COOP, 0, VARIANT_FORFEIT, SPECIES_RALTS, 20, MOVE_CONFUSION, MOVE_GROWL, MOVE_DISARMING_VOICE, MOVE_NONE);
 FIELD_BATTLE_TEST("Plaza field co-op from the guest seat: pair 5, the remote host lead on the left",
                   11, PLAZA_MODE_COOP, 1, VARIANT_PLAY, SPECIES_TORCHIC, 20, MOVE_EMBER, MOVE_SCRATCH, MOVE_PECK, MOVE_GROWL);
+
+// Sync 06 gate guard: a field match also holds the Plaza gate (PlazaGate 3, no
+// check-in) from FIELD_START until FINISH or ABORT clears it.
+TEST("Plaza field match holds the Plaza gate from FIELD_START until ABORT")
+{
+    u8 lead[PLAZA_LEAD_SIZE];
+    u32 seq = SEQ0, partyHash;
+
+    FieldSetUp(HOST_CAPS);
+    partyHash = Fnv1a(PARTY, sizeof(PARTY));
+    MakeLead(lead, SPECIES_POOCHYENA, 18, MOVE_BITE, MOVE_TACKLE, MOVE_HOWL, MOVE_NONE, 0x1234, NATURE_JOLLY);
+    PlazaGate();
+    EXPECT_EQ(gSpecialVar_Result, 0);
+    EXPECT_EQ(FieldStart(++seq, 5, PLAZA_MODE_DUEL, 0, lead), HOST_OK);
+    PlazaGate();
+    EXPECT_EQ(gSpecialVar_Result, 3);
+    gSpecialVar_0x8004 = 0; // the check-in desk
+    ShowPlazaMenu();
+    RunTasks(); // ResumeGate ends itself
+    EXPECT_EQ(gSpecialVar_Result, FALSE);
+    EXPECT(!PlazaActive());
+    EXPECT_EQ(COUNT, 4);
+    EXPECT_EQ(Fnv1a(PARTY, sizeof(PARTY)), partyHash);
+    EXPECT_EQ(Match(++seq, HOST_CMD_ABORT, 5, PLAZA_ABORT_CANCEL), HOST_OK);
+    PlazaGate();
+    EXPECT_EQ(gSpecialVar_Result, 0);
+    FieldTearDown();
+}

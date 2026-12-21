@@ -526,9 +526,9 @@ void ShowPlazaMenu(void)
 {
     u32 service = gSpecialVar_0x8004;
     gSpecialVar_Result = FALSE;
-    if (service >= EXIT_GATE || (service != ENTRY && !PlazaActive()) || (service == ENTRY && PlazaActive()))
+    if (PlazaBusy() || service >= EXIT_GATE || (service != ENTRY && !PlazaActive()) || (service == ENTRY && PlazaActive()))
     {
-        if (service == EXIT_GATE)
+        if (service == EXIT_GATE && !PlazaBusy())
             gSpecialVar_Result = PlazaCheckOut();
         CreateTask(ResumeGate, 80);
         return;
@@ -540,5 +540,5 @@ void ShowPlazaMenu(void)
     SetStandardWindowBorderStyle(M.window, FALSE);
     Page(service <= TERMINAL ? HOME : service == SAVE_TEAM ? SLOTS : MEMBERS);
     DrawMenu();
-    CreateTask(MenuKeys, 80);
+    CreateTask(MENU_KEYS, 80);
 }

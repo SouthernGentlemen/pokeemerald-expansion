@@ -1,7 +1,16 @@
 #include "global.h"
+#include "bg.h"
+#include "dma3.h"
+#include "event_data.h"
 #include "host_interface.h"
 #include "load_save.h"
 #include "main.h"
+#include "menu.h"
+#include "plaza.h"
+#include "sprite.h"
+#include "task.h"
+#include "text.h"
+#include "trainer_pokemon_sprites.h"
 #include "plaza_exhibition.h"
 #include "plaza_transport.h"
 #include "pokemon_storage_system.h"
@@ -1119,4 +1128,128 @@ TEST("Plaza battle commands need bit 4 and check payload before state")
     EXPECT_EQ(gHostMailbox.reply.status, HOST_BAD_STATE);
     EXPECT(!PlazaBattleActive());
     EndPlaza();
+}
+
+// Sync 06 gate guard. A staged lineup or a match owns the party: the gate gives 3
+// and checks nothing out, the desks open nothing, and a desk left open closes.
+// FINISH or ABORT releases the gate. Desk numbers are plaza_menu.h's services.
+#define DESK_GEAR 2
+#define DESK_SAVE_TEAM 12
+#define DESK_EXIT_GATE 13
+
+static u32 Gate(void)
+{
+    gSpecialVar_Result = 0xFF;
+    PlazaGate();
+    return gSpecialVar_Result;
+}
+
+static u32 ActiveTasks(void)
+{
+    u32 n = 0;
+    for (u32 i = 0; i < NUM_TASKS; i++)
+        n += gTasks[i].isActive;
+    return n;
+}
+
+// ShowPlazaMenu as a desk or the gate script calls it, then one frame of tasks:
+// a refused or finished call leaves no task; an open menu leaves its key task.
+static u32 Desk(u32 service)
+{
+    gSpecialVar_0x8004 = service;
+    gSpecialVar_Result = 0xFF;
+    ShowPlazaMenu();
+    RunTasks();
+    return gSpecialVar_Result;
+}
+
+static void ExpectGateHeld(const struct Pokemon *party, u32 count, const struct CheckInBox *box)
+{
+    EXPECT_EQ(Gate(), 3);
+    EXPECT_EQ(Desk(DESK_EXIT_GATE), FALSE);
+    EXPECT_EQ(Desk(DESK_SAVE_TEAM), FALSE);
+    EXPECT_EQ(Desk(DESK_GEAR), FALSE);
+    EXPECT_EQ(ActiveTasks(), 0);
+    EXPECT(PlazaActive());
+    EXPECT_EQ(COUNT, count);
+    EXPECT_EQ(memcmp(PARTY, party, count * sizeof(*party)), 0);
+    EXPECT_EQ(memcmp(&BOX, box, sizeof(*box)), 0);
+}
+
+TEST("Plaza gate refuses check-out and the desks from LINEUP until FINISH or ABORT")
+{
+    struct Pokemon originals[PARTY_SIZE], rentals[PARTY_SIZE], match[PARTY_SIZE];
+    struct CheckInBox box;
+
+    CheckInAtlas(2);
+    memcpy(originals, BOX.party, sizeof(originals));
+    memcpy(rentals, PARTY, sizeof(rentals));
+    box = BOX;
+    EXPECT_EQ(Gate(), 1);
+    // One lineup, then both, then the match: the gate holds throughout.
+    EXPECT_EQ(Lineup(1, 0, 4, 3, 0, 5, ATLAS), HOST_OK);
+    ExpectGateHeld(rentals, PARTY_SIZE, &box);
+    EXPECT_EQ(Lineup(2, 1, 2, 1, 2, 5, 1), HOST_OK);
+    ExpectGateHeld(rentals, PARTY_SIZE, &box);
+    EXPECT_EQ(Match(3, HOST_CMD_START, 7, PLAZA_MODE_PLAZA, 0), HOST_OK);
+    EXPECT_EQ(COUNT, PLAZA_PICKS);
+    memcpy(match, PARTY, sizeof(match));
+    ExpectGateHeld(match, PLAZA_PICKS, &box);
+    EXPECT_EQ(gPlazaExhibition.state, PLAZA_EXHIBITION_ACTIVE);
+    EXPECT_EQ(gPlazaExhibition.partyCount, PARTY_SIZE);
+    // FINISH puts the rentals back and releases the gate.
+    EXPECT_EQ(Match(4, HOST_CMD_FINISH, 7, PLAZA_OUTCOME_SIDE0, 0), HOST_OK);
+    EXPECT_EQ(COUNT, PARTY_SIZE);
+    EXPECT_EQ(memcmp(PARTY, rentals, sizeof(rentals)), 0);
+    EXPECT_EQ(Gate(), 1);
+    // ABORT releases it too: staged only, then mid-match.
+    EXPECT_EQ(Lineup(5, 0, 4, 3, 0, 5, ATLAS), HOST_OK);
+    ExpectGateHeld(rentals, PARTY_SIZE, &box);
+    EXPECT_EQ(Match(6, HOST_CMD_ABORT, 0, PLAZA_ABORT_CANCEL, 0), HOST_OK);
+    EXPECT_EQ(Gate(), 1);
+    EXPECT_EQ(StartAtlasNova(7, 8), HOST_OK);
+    memcpy(match, PARTY, sizeof(match));
+    ExpectGateHeld(match, PLAZA_PICKS, &box);
+    EXPECT_EQ(Match(10, HOST_CMD_ABORT, 8, PLAZA_ABORT_DISCONNECT, 0), HOST_OK);
+    EXPECT_EQ(memcmp(PARTY, rentals, sizeof(rentals)), 0);
+    EXPECT_EQ(Gate(), 1);
+    // Released: the gate checks out the two originals.
+    EXPECT_EQ(Desk(DESK_EXIT_GATE), TRUE);
+    EXPECT(!PlazaActive());
+    EXPECT_EQ(COUNT, 2);
+    EXPECT_EQ(memcmp(PARTY, originals, 2 * sizeof(*originals)), 0);
+    EXPECT_EQ(Gate(), 0);
+    EndPlaza();
+}
+
+TEST("Plaza desk left open when a lineup arrives closes without touching the party")
+{
+    static const struct BgTemplate bg = {.bg = 0, .mapBaseIndex = 31};
+    struct Pokemon rentals[PARTY_SIZE];
+
+    ResetBgsAndClearDma3BusyFlags(FALSE);
+    InitBgsFromTemplates(0, &bg, 1);
+    SetDefaultFontsPointer();
+    InitStandardTextBoxWindows();
+    ResetSpriteData();
+    FreeAllSpritePalettes();
+    ResetAllPicSprites();
+    CheckInAtlas(2);
+    memcpy(rentals, PARTY, sizeof(rentals));
+    EXPECT_EQ(Desk(DESK_GEAR), FALSE);
+    EXPECT_EQ(ActiveTasks(), 1); // the menu is open and waits for keys
+    EXPECT_EQ(Lineup(1, 0, 4, 3, 0, 5, ATLAS), HOST_OK);
+    gSpecialVar_Result = 0xFF;
+    gMain.newKeys = gMain.newAndRepeatedKeys = A_BUTTON;
+    RunTasks();
+    gMain.newKeys = gMain.newAndRepeatedKeys = 0;
+    ClearDma3Requests();
+    ClearSpriteCopyRequests();
+    EXPECT_EQ(gSpecialVar_Result, FALSE);
+    EXPECT_EQ(ActiveTasks(), 0);
+    EXPECT_EQ(memcmp(PARTY, rentals, sizeof(rentals)), 0);
+    EXPECT_EQ(Match(2, HOST_CMD_ABORT, 0, PLAZA_ABORT_CANCEL, 0), HOST_OK);
+    EXPECT_EQ(Gate(), 1);
+    EndPlaza();
+    FreeAllOverworldWindowBuffers();
 }

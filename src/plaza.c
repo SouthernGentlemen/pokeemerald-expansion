@@ -302,13 +302,39 @@ void PlazaRecover(void)
     }
 }
 
+#if PLAZA_EXPORTS
+// A staged lineup or a match (court or field) owns the party until FINISH or
+// ABORT: the gate and the desks refuse, and an open desk closes. Result 3 sends
+// the gate script to Plaza_Busy. The standalone build compiles none of this.
+static bool32 PlazaBusy(void)
+{
+    return gPlazaExhibition.state != PLAZA_EXHIBITION_NONE;
+}
+static void BusyMenuKeys(u8 taskId);
+#define MENU_KEYS BusyMenuKeys
+#else
+#define PlazaBusy() FALSE
+#define MENU_KEYS MenuKeys
+#endif
+
 void PlazaGate(void)
 {
-    gSpecialVar_Result = PlazaActive() ? (PLAZA.dirty ? 2 : 1) : 0;
+    if (PlazaBusy())
+        gSpecialVar_Result = 3;
+    else
+        gSpecialVar_Result = PlazaActive() ? (PLAZA.dirty ? 2 : 1) : 0;
 }
 
 #include "plaza_menu.h"
 #if PLAZA_EXPORTS
 #include "plaza_match.h"
 #include "plaza_battle.h"
+
+static void BusyMenuKeys(u8 taskId)
+{
+    if (PlazaBusy())
+        EndMenu(taskId, FALSE);
+    else
+        MenuKeys(taskId);
+}
 #endif

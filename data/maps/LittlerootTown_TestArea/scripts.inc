@@ -135,11 +135,18 @@ LittlerootTown_TestArea_EventScript_Abilities::
 LittlerootTown_TestArea_EventScript_Gate::
 	lockall
 	special PlazaGate
+#if HOST_INTERFACE || TESTING
+	goto_if_eq VAR_RESULT, 3, Plaza_Busy
+#endif
 	goto_if_ne VAR_RESULT, 0, Plaza_Exit
 	getplayerxy VAR_0x8006, VAR_0x8007
 	goto_if_lt VAR_0x8007, PLAZA_LOBBY_Y, Plaza_Lobby
 	msgbox Plaza_CheckInText, MSGBOX_YESNO
 	goto_if_eq VAR_RESULT, NO, LittlerootTown_TestArea_EventScript_Cancel
+#if HOST_INTERFACE || TESTING
+	special PlazaGate
+	goto_if_eq VAR_RESULT, 3, Plaza_Busy
+#endif
 	setvar VAR_0x8004, 0
 	special ShowPlazaMenu
 	goto_if_eq VAR_RESULT, 0, LittlerootTown_TestArea_EventScript_Cancel
@@ -151,12 +158,20 @@ Plaza_Exit:
 	goto_if_ne VAR_RESULT, 2, Plaza_Return
 	msgbox Plaza_SaveText, MSGBOX_YESNO
 	goto_if_eq VAR_RESULT, NO, Plaza_Return
+#if HOST_INTERFACE || TESTING
+	special PlazaGate
+	goto_if_eq VAR_RESULT, 3, Plaza_Busy
+#endif
 	setvar VAR_0x8004, 12
 	special ShowPlazaMenu
 	goto_if_eq VAR_RESULT, 0, LittlerootTown_TestArea_EventScript_Cancel
 Plaza_Return:
 	msgbox Plaza_ReturnText, MSGBOX_YESNO
 	goto_if_eq VAR_RESULT, NO, LittlerootTown_TestArea_EventScript_Cancel
+#if HOST_INTERFACE || TESTING
+	special PlazaGate
+	goto_if_eq VAR_RESULT, 3, Plaza_Busy
+#endif
 	setvar VAR_0x8004, 13
 	special ShowPlazaMenu
 	goto_if_eq VAR_RESULT, 0, Plaza_Error
@@ -167,6 +182,12 @@ Plaza_Lobby:
 Plaza_Error:
 	msgbox Plaza_ErrorText, MSGBOX_DEFAULT
 	goto LittlerootTown_TestArea_EventScript_Cancel
+#if HOST_INTERFACE || TESTING
+@ A staged lineup or a match holds the party until FINISH or ABORT (PlazaGate 3).
+Plaza_Busy:
+	msgbox Plaza_BusyText, MSGBOX_DEFAULT
+	goto LittlerootTown_TestArea_EventScript_Cancel
+#endif
 Plaza_CheckInText:
 	.string "Store your party in the Check-in Box\n"
 	.string "and choose six Lv. 100 rentals?$"
@@ -178,6 +199,10 @@ Plaza_SaveText:
 Plaza_ErrorText:
 	.string "Check-in Box error. Your backup\n"
 	.string "has been kept. Exit is locked.$"
+#if HOST_INTERFACE || TESTING
+Plaza_BusyText:
+	.string "A match is in progress.$"
+#endif
 
 Plaza_Guide::
 	lockall
