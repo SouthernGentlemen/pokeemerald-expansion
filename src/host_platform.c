@@ -153,6 +153,8 @@ static void Close(u32 result, u32 flags)
     sPlat.flags = flags;
     sPlat.kind = HOST_KIND_DONE;
     sPlat.state = (result == HOST_DONE_OK && (flags & HOST_REPLY_CLOSE)) ? HOST_XS_CLOSING : HOST_XS_CLOSED;
+    if (sPlat.state == HOST_XS_CLOSING)
+        gSoftResetDisabled = TRUE; // no input, the reset buttons included; AgbMain clears it
     memset(sPlat.text, EOS, sizeof(sPlat.text));
     sPlat.serial++;
 }

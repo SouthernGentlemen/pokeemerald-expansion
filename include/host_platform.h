@@ -117,6 +117,11 @@ bool8 HostPlatform_WorldGuide(void);    // special: the Shared-world guide line
 
 #if TESTING
 extern u32 gHostPlatformResets; // soft resets the tests saw instead of performing them
+// The menus on screen, once they read input; 0 rows before that. A native main
+// menu reports its row count and leaves rows alone.
+void MainMenu_TestReset(void);
+u32 MainMenu_TestRows(const u8 **rows, u32 *cursor, bool32 *web);
+u32 StartMenu_TestRows(const u8 **rows, u32 *cursor);
 #endif
 #endif
 

@@ -1945,7 +1945,7 @@ static void PlayerHandleDrawTrainerPic(enum BattlerId battler)
     s16 xPos, yPos;
     enum TrainerPicID trainerPicId;
 
-    if (TESTING)
+    if (TEST_FIXED_TRAINER_PICS)
     {
         trainerPicId = TRAINER_PIC_BRENDAN;
         if (HasAnyBattleFlags(BATTLE_TYPE_INGAME_PARTNER))

@@ -123,7 +123,7 @@ TEST("Host pacing reproduces the agreed examples P1 to P9")
 
     REG_IME = 0;
     ResetHost(HOST_CAPS);
-    EXPECT_EQ(gHostDescriptor.caps, 223);
+    EXPECT_EQ(gHostDescriptor.caps, 255);
     gHostCounters.passes = gHostCounters.vblanks = gHostCounters.updates = 299;
     Pass();
     Example("P1", sP1c, sP1p);

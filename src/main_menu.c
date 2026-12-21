@@ -1073,6 +1073,27 @@ static void Task_HandleMainMenuInput(u8 taskId)
         gTasks[taskId].func = Task_HighlightSelectedMainMenuItem;
 }
 
+#if TESTING
+// As a reset leaves it: the cursor on the first row.
+void MainMenu_TestReset(void)
+{
+    sCurrItemAndOptionMenuCheck = 0;
+}
+
+u32 MainMenu_TestRows(const u8 **rows, u32 *cursor, bool32 *web)
+{
+    u8 taskId = FindTaskIdByFunc(Task_HandleMainMenuInput);
+
+    if (taskId == TASK_NONE || gPaletteFade.active)
+        return 0;
+    for (u32 i = 0; i < sHostRowCount; i++)
+        rows[i] = HostRowText(sHostRows[i]);
+    *cursor = gTasks[taskId].tCurrItem;
+    *web = sHostRowCount != 0;
+    return gTasks[taskId].tItemCount;
+}
+#endif
+
 static void Task_HandleMainMenuAPressed(u8 taskId)
 {
     bool8 wirelessAdapterConnected;

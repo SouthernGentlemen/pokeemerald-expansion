@@ -373,7 +373,7 @@ static void OpponentHandleDrawTrainerPic(enum BattlerId battler)
     enum TrainerPicID trainerPicId;
 
     // Sets battle test opponent sprites to Leaf and Red
-    if (TESTING)
+    if (TEST_FIXED_TRAINER_PICS)
     {
         if (GetBattlerPosition(battler) == B_POSITION_OPPONENT_LEFT)
         {

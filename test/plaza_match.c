@@ -6,7 +6,13 @@
 #include "load_save.h"
 #include "main.h"
 #include "menu.h"
+#include "host_catalog.h"
+#include "data.h"
+#include "decompress.h"
+#include "palette.h"
 #include "plaza.h"
+#include "test_area.h"
+#include "trainer.h"
 #include "sprite.h"
 #include "task.h"
 #include "text.h"
@@ -629,12 +635,13 @@ TEST("Plaza match with full storage leaks no rental to the PC")
 #define MATCH_ID 2
 #define TRACE_SEQ 23
 
-enum { VARIANT_PLAY, VARIANT_FORFEIT, VARIANT_STRESS };
+enum { VARIANT_PLAY, VARIANT_FORFEIT, VARIANT_STRESS, VARIANT_PORTRAIT };
 
 struct PlazaBattleScenario
 {
     struct BattleTest battle; // the engine's test hooks read a battle test here
     u8 mode, z, variant;
+    u8 look, localLook; // VARIANT_PORTRAIT: START byte 6 and the local player's own look
 };
 
 static EWRAM_DATA struct
@@ -644,6 +651,7 @@ static EWRAM_DATA struct
     u32 handled[PLAZA_SIDES];
     u8 tampered[PLAZA_SIDES];
     bool8 struggled;
+    u16 portraits; // passes with both trainers' pixels and palettes on screen
     u8 legal[HOST_REPLY_PAYLOAD];
 } sBot = {0};
 
@@ -897,9 +905,34 @@ static bool32 StressRequest(u32 seat, u32 id)
     return FALSE;
 }
 
+// The trainer sprites as the intro draws them, checked in VRAM: the opponent's
+// front picture is START's look and the player's back picture is their own.
+static EWRAM_DATA ALIGNED(4) u8 sFrontPic[TRAINER_PIC_SIZE] = {0};
+
+static bool32 PortraitShown(u32 battler, enum TrainerPicID pic, bool32 front)
+{
+    const struct Sprite *sprite = &gSprites[gBattleStruct->trainerSlideSpriteIds[battler]];
+    const u8 *vram = (const u8 *)OBJ_VRAM0 + TILE_SIZE_4BPP * sprite->oam.tileNum;
+    const u16 *palette = front ? GetTrainerFrontPicPalette(pic) : GetTrainerBackPicPalette(pic);
+    const void *pixels = front ? (const void *)sFrontPic : GetTrainerBackPicImage(pic)[0].data;
+
+    return sprite->inUse && !sprite->invisible
+        && memcmp(vram, pixels, TRAINER_PIC_SIZE) == 0
+        && memcmp(&gPlttBufferUnfaded[OBJ_PLTT_ID(sprite->oam.paletteNum)], palette, PLTT_SIZE_4BPP) == 0;
+}
+
+static void WatchPortraits(void)
+{
+    if (sBot.s->variant == VARIANT_PORTRAIT && gBattleStruct != NULL
+     && PortraitShown(1, PlazaPic(sBot.s->look), TRUE)
+     && PortraitShown(0, PlazaPic(sBot.s->localLook), FALSE))
+        sBot.portraits++;
+}
+
 static void HostBot(void)
 {
     HostInterface_Update(); // the session as the engine left this frame
+    WatchPortraits();
     StressTamper();
     for (u32 seat = 0; seat < PLAZA_SIDES; seat++)
     {
@@ -915,6 +948,8 @@ static void HostBot(void)
             EXPECT_EQ(BotAction(1, 2, PLAZA_CHOICE_MOVE, 0), HOST_BAD_STATE); // the AI seat never prompts
         if (sBot.s->variant == VARIANT_STRESS)
             done = StressRequest(seat, id);
+        else if (sBot.s->variant == VARIANT_PORTRAIT)
+            done = seat == 1 && BotAction(1, id, PLAZA_CHOICE_FORFEIT, 0) == HOST_OK;
         else if (sBot.s->mode == PLAZA_MODE_DUEL)
             done = DuelRequest(seat, id);
         else
@@ -927,6 +962,11 @@ static void HostBot(void)
         if (gBattleResults.battleTurnCounter > 60)
             Test_ExitWithResult(TEST_RESULT_FAIL, SourceLine(0), ":Lr05 no outcome after 60 turns");
     }
+}
+
+static const u8 *LookName(u32 look)
+{
+    return ((const struct TrainerLook *)gTrainerLookTable.data)[look].name;
 }
 
 static void CB2_PlazaBattleTestEnd(void)
@@ -954,6 +994,15 @@ static void CB2_PlazaBattleTestEnd(void)
         ExpectAccepted(4, 5);
         EXPECT_EQ(Match(++sBot.seq, HOST_CMD_ABORT, MATCH_ID, PLAZA_ABORT_DISCONNECT, 0), HOST_OK);
         EXPECT_EQ(gHostMailbox.reply.payload[4], 1);
+    }
+    else if (s->variant == VARIANT_PORTRAIT)
+    {
+        Test_MgbaPrintf("e07 PORTRAIT mode=%d start look=%d front pic=%d %S | local look=%d back pic=%d %S | passes=%d",
+                        s->mode, s->look, PlazaPic(s->look), LookName(s->look), s->localLook, PlazaPic(s->localLook),
+                        LookName(s->localLook), sBot.portraits);
+        EXPECT_GT(sBot.portraits, 0);
+        EXPECT_EQ(Match(++sBot.seq, HOST_CMD_ABORT, MATCH_ID, PLAZA_ABORT_CANCEL, 0), HOST_OK);
+        EXPECT_EQ(gPlazaExhibition.look, 0);
     }
     else
     {
@@ -1016,7 +1065,17 @@ static void PlazaBattle_Run(void *data)
     }
     Send(++sBot.seq, HOST_CMD_LINEUP, p, PLAZA_LINEUP_SIZE);
     EXPECT_EQ(gHostMailbox.reply.status, HOST_OK);
-    EXPECT_EQ(Match(++sBot.seq, HOST_CMD_START, MATCH_ID, s->mode, 0), HOST_OK);
+    if (s->variant == VARIANT_PORTRAIT)
+    {
+        const struct TrainerLook *own = &((const struct TrainerLook *)gTrainerLookTable.data)[s->localLook];
+        gSaveBlock3Ptr->trainerLook = own->graphics + 1;
+        EXPECT_EQ(PlazaLook(), s->localLook);
+        DecompressDataWithHeaderWram(GetTrainerFrontPicData(PlazaPic(s->look)), sFrontPic);
+    }
+    MatchPayload(p, MATCH_ID, s->mode, 0);
+    p[6] = s->look;
+    Send(++sBot.seq, HOST_CMD_START, p, PLAZA_MATCH_SIZE);
+    EXPECT_EQ(gHostMailbox.reply.status, HOST_OK);
     EXPECT(PlazaExhibitionBattlePending());
     EXPECT_EQ(Match(++sBot.seq, HOST_CMD_FINISH, MATCH_ID, PLAZA_OUTCOME_SIDE0, 0), HOST_BAD_STATE); // unplayed
     EXPECT_EQ(BotLegal(0, 1), HOST_BAD_STATE); // the battle is not running yet
@@ -1058,13 +1117,14 @@ static const struct TestRunner sPlazaBattleRunner =
     .checkProgress = PlazaBattle_CheckProgress,
 };
 
-#define PLAZA_BATTLE_TEST(_name, _mode, _z, _variant) \
+#define PLAZA_BATTLE_TEST(_name, _mode, _z, _variant, ...) \
     static const struct PlazaBattleScenario CAT(sScenario, __LINE__) = \
     { \
         .battle = {.type = BATTLE_TEST_SINGLES, .function = {.singles = PlazaBattle_Then}}, \
         .mode = _mode, \
         .z = _z, \
         .variant = _variant, \
+        __VA_ARGS__ \
     }; \
     __attribute__((section(".tests"), used)) static const struct Test CAT(sTest, __LINE__) = \
     { \
@@ -1080,6 +1140,58 @@ PLAZA_BATTLE_TEST("Plaza battle duel: seat 1 forfeits request 5, then ABORT is n
 PLAZA_BATTLE_TEST("Plaza battle duel: Waterium Z lists Water Z-moves and Hydro Vortex is used once", PLAZA_MODE_DUEL, TRUE, VARIANT_PLAY);
 PLAZA_BATTLE_TEST("Plaza battle duel: trapped, disabled and Struggle choices come from the battle state", PLAZA_MODE_DUEL, FALSE, VARIANT_STRESS);
 PLAZA_BATTLE_TEST("Plaza battle Plaza mode: the local seat is prompted and seat 1 is the native AI", PLAZA_MODE_PLAZA, FALSE, VARIANT_PLAY);
+
+// E07: START byte 6. Eight pairs cover every look once as the opponent's front and
+// once as the player's own back picture; the last two are the same look on both sides.
+#define PORTRAIT_TEST(_name, _mode, _look, _local) \
+    PLAZA_BATTLE_TEST("Plaza battle portraits: " _name, _mode, FALSE, VARIANT_PORTRAIT, .look = _look, .localLook = _local)
+
+PORTRAIT_TEST("Brendan faces Steven", PLAZA_MODE_DUEL, 0, 7);
+PORTRAIT_TEST("May faces Wally", PLAZA_MODE_DUEL, 1, 6);
+PORTRAIT_TEST("Red faces RS May", PLAZA_MODE_DUEL, 2, 5);
+PORTRAIT_TEST("Leaf faces RS Brendan", PLAZA_MODE_DUEL, 3, 4);
+PORTRAIT_TEST("RS Brendan faces Leaf", PLAZA_MODE_DUEL, 4, 3);
+PORTRAIT_TEST("RS May faces Red", PLAZA_MODE_DUEL, 5, 2);
+PORTRAIT_TEST("Wally faces May", PLAZA_MODE_DUEL, 6, 1);
+PORTRAIT_TEST("Steven faces Brendan", PLAZA_MODE_DUEL, 7, 0);
+PORTRAIT_TEST("Brendan faces Brendan", PLAZA_MODE_DUEL, 0, 0);
+PORTRAIT_TEST("Steven faces Steven", PLAZA_MODE_DUEL, 7, 7);
+
+TEST("Plaza match START takes looks 0 to 7 in byte 6 and refuses the rest and byte 7")
+{
+    u8 p[PLAZA_MATCH_SIZE];
+    u32 seq = 10;
+
+    CheckInAtlas(2);
+    EXPECT_EQ(gTrainerLookTable.count, 8);
+    EXPECT_EQ(Lineup(1, 0, 4, 3, 0, 5, ATLAS), HOST_OK);
+    EXPECT_EQ(Lineup(2, 1, 2, 1, 2, 5, NOVA), HOST_OK);
+    MatchPayload(p, MATCH_ID, PLAZA_MODE_DUEL, 0);
+    for (u32 look = 8; look < 256; look++)
+    {
+        p[6] = look;
+        Send(++seq, HOST_CMD_START, p, sizeof(p));
+        EXPECT_EQ(gHostMailbox.reply.status, HOST_INVALID);
+    }
+    p[6] = 3;
+    p[7] = 1;
+    Send(++seq, HOST_CMD_START, p, sizeof(p));
+    EXPECT_EQ(gHostMailbox.reply.status, HOST_INVALID);
+    EXPECT(!PlazaExhibitionActive());
+    p[7] = 0;
+    for (u32 look = 0; look < 8; look++)
+    {
+        p[6] = look;
+        Send(++seq, HOST_CMD_START, p, sizeof(p));
+        EXPECT_EQ(gHostMailbox.reply.status, HOST_OK);
+        EXPECT_EQ(gPlazaExhibition.look, look);
+        EXPECT_EQ(Match(++seq, HOST_CMD_ABORT, MATCH_ID, PLAZA_ABORT_CANCEL, 0), HOST_OK);
+        EXPECT_EQ(gPlazaExhibition.look, 0);
+        EXPECT_EQ(Lineup(++seq, 0, 4, 3, 0, 5, ATLAS), HOST_OK);
+        EXPECT_EQ(Lineup(++seq, 1, 2, 1, 2, 5, NOVA), HOST_OK);
+    }
+    EndPlaza();
+}
 
 TEST("Plaza battle co-op stays E04 under caps 219 until Sync 05 (provisional)")
 {

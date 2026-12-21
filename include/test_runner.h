@@ -7,6 +7,9 @@ extern const bool8 gTestRunnerHeadless;
 #else
 #define gTestRunnerHeadless FALSE
 #endif
+#if !TESTING
+#define TEST_FIXED_TRAINER_PICS FALSE
+#endif
 extern const bool8 gTestRunnerSkipIsFail;
 
 #if TESTING
@@ -16,6 +19,10 @@ extern const bool8 gTestRunnerSkipIsFail;
 extern void (*gTestRunnerFrameHook)(void);
 #define TEST_RUNNER_KEYS_ON (1 << 15)
 extern u16 gTestRunnerKeys;
+
+// Battle tests draw fixed trainer pictures; Plaza battles draw their own looks.
+bool32 PlazaBattleActive(void);
+#define TEST_FIXED_TRAINER_PICS (!PlazaBattleActive())
 
 enum Gimmick;
 

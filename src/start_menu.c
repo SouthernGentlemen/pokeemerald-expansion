@@ -791,6 +791,18 @@ static bool8 StartMenuPlayerNameCallback(void)
     return FALSE;
 }
 
+#if TESTING
+u32 StartMenu_TestRows(const u8 **rows, u32 *cursor)
+{
+    if (gMenuCallback != HandleStartMenuInput || !FuncIsActiveTask(Task_ShowStartMenu))
+        return 0;
+    for (u32 i = 0; i < sNumStartMenuActions; i++)
+        rows[i] = sStartMenuItems[sCurrentStartMenuActions[i]].text;
+    *cursor = sStartMenuCursorPos;
+    return sNumStartMenuActions;
+}
+#endif
+
 static bool8 StartMenuSaveCallback(void)
 {
     if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE)
