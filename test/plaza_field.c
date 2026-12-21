@@ -618,6 +618,36 @@ static void HostBot(void)
     }
 }
 
+// Unrecorded battles burn one Random() per VBlank (VBlankCB_Battle), so the RNG at
+// each decision depends on how many VBlanks the harness fits into the long intro
+// frames, and that shifts with whatever earlier tests left behind (a palette fade,
+// enabled timer and serial interrupts, cycle counts). Shipped code is unchanged:
+// while a field battle runs, the VBlank entry puts the RNG back as it found it, so
+// decisions depend only on the seed and the engine's own calls (native AI included).
+#define INTR_INDEX_VBLANK 4 // gIntrTableTemplate order
+static EWRAM_DATA IntrFunc sVBlankIntr = NULL;
+
+static void FieldVBlankIntr(void)
+{
+    rng_value_t rng = gRngValue;
+
+    sVBlankIntr();
+    gRngValue = rng;
+}
+
+static void PinBattleRng(bool32 pin)
+{
+    if (pin && gIntrTable[INTR_INDEX_VBLANK] != FieldVBlankIntr)
+    {
+        sVBlankIntr = gIntrTable[INTR_INDEX_VBLANK];
+        gIntrTable[INTR_INDEX_VBLANK] = FieldVBlankIntr;
+    }
+    else if (!pin && gIntrTable[INTR_INDEX_VBLANK] == FieldVBlankIntr)
+    {
+        gIntrTable[INTR_INDEX_VBLANK] = sVBlankIntr;
+    }
+}
+
 static void CB2_FieldBattleTestEnd(void)
 {
     const struct FieldScenario *s = sBot.s;
@@ -627,6 +657,7 @@ static void CB2_FieldBattleTestEnd(void)
     const u16 *moves[2];
 
     gTestRunnerFrameHook = NULL;
+    PinBattleRng(FALSE);
     HostInterface_Update();
     Test_MgbaPrintf("f05 END match=%d mode=%d local=%d variant=%d", s->matchId, s->mode, s->local, s->variant);
     TraceSession("end");
@@ -757,6 +788,7 @@ static void FieldBattle_Run(void *data)
     EXPECT_EQ(GetMonData(&PARTY[s->mode == PLAZA_MODE_COOP ? s->local : 0], MON_DATA_HELD_ITEM), ITEM_NONE);
     EXPECT_EQ(GetMonData(&PARTY[0], MON_DATA_HP), GetMonData(&PARTY[0], MON_DATA_MAX_HP));
     gTestRunnerFrameHook = HostBot;
+    PinBattleRng(TRUE); // before the battle's first frame
     SetMainCallback2(CB2_InitBattle);
 }
 
@@ -764,6 +796,7 @@ static void FieldBattle_TearDown(void *data)
 {
     (void)data;
     gTestRunnerFrameHook = NULL;
+    PinBattleRng(FALSE);
     FieldTearDown();
     TestFreeConfigData();
 }
