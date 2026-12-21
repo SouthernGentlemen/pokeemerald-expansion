@@ -842,7 +842,7 @@ void RequestSpriteFrameImageCopy(u16 index, u16 tileNum, const struct SpriteFram
         }
         sSpriteCopyRequests[sSpriteCopyRequestCount].dest = (u8 *)OBJ_VRAM0 + TILE_SIZE_4BPP * tileNum;
         sSpriteCopyRequests[sSpriteCopyRequestCount].compressedFast = compressedFast;
-        sSpriteCopyRequestCount++;
+        QUEUE_SPRITE_COPY_REQUEST(sSpriteCopyRequestCount);
     }
 }
 
@@ -2260,3 +2260,37 @@ u32 CountFreePaletteSlots(void)
 
     return count;
 }
+
+#if HOST_INTERFACE || TESTING
+// At the end of the file so that the asserts above keep their line numbers.
+extern u8 gHostPassUpdates;
+
+// Host pacing (main.c) may run several game updates before one VBlank. A later
+// frame for the same tiles then replaces the queued copy instead of filling the
+// queue: the VBlank leaves the same tiles, unless a copy queued in between
+// overlaps them, which keeps its order.
+bool32 ReplaceSpriteCopyRequest(u32 count)
+{
+    const struct SpriteCopyRequest *req = &sSpriteCopyRequests[count];
+
+    if (gHostPassUpdates == 0)
+        return FALSE;
+    for (s32 i = count - 1; i >= 0; i--)
+    {
+        struct SpriteCopyRequest *r = &sSpriteCopyRequests[i];
+        if (r->dest == req->dest && r->size == req->size)
+        {
+            *r = *req;
+            return TRUE;
+        }
+        if (r->dest < req->dest + req->size && req->dest < r->dest + r->size)
+            return FALSE;
+    }
+    return FALSE;
+}
+
+u32 GetSpriteCopyRequestCount(void)
+{
+    return sSpriteCopyRequestCount;
+}
+#endif

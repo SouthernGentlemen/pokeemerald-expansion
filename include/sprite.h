@@ -344,6 +344,14 @@ void ClearSpriteCopyRequests(void);
 void ResetAffineAnimData(void);
 u32 GetSpanPerImage(u32 shape, u32 size);
 void RequestSpriteFrameImageCopy(u16 index, u16 tileNum, const struct SpriteFrameImage *images, bool8 compressedFast);
+#if HOST_INTERFACE || TESTING
+// Host pacing (sprite.c): a later frame for the same tiles replaces the queued copy.
+u32 GetSpriteCopyRequestCount(void);
+bool32 ReplaceSpriteCopyRequest(u32 count);
+#define QUEUE_SPRITE_COPY_REQUEST(count) do { if (!ReplaceSpriteCopyRequest(count)) (count)++; } while (0)
+#else
+#define QUEUE_SPRITE_COPY_REQUEST(count) (count)++
+#endif
 void SetSpriteOamFlipBits(struct Sprite *sprite, u8 hFlip, u8 vFlip);
 u8 IndexOfSpriteTileTag(u16 tag);
 void FillSpriteRectColor(u32 spriteId, u32 left, u32 top, u32 width, u32 height, u32 color);

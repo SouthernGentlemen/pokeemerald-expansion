@@ -74,7 +74,7 @@ TEST("Host interface layout matches the agreed v1 regions and descriptor")
     EXPECT_EQ(gHostDescriptor.major, 1);
     EXPECT_EQ(gHostDescriptor.minor, 0);
     EXPECT_EQ(gHostDescriptor.regionCount, 8);
-    EXPECT_EQ(gHostDescriptor.caps, 219);
+    EXPECT_EQ(gHostDescriptor.caps, 223);
     EXPECT_EQ((u32)gHostDescriptor.mailbox, (u32)&gHostMailbox);
     EXPECT_EQ((u32)&gHostMailbox % 32, 0);
     EXPECT_EQ(gHostDescriptor.mailboxSize, 768);
@@ -101,7 +101,7 @@ TEST("Host interface header and an absent host leave every other byte unchanged"
 {
     static const u8 header[24] = {
         0x45, 0x58, 0x48, 0x31, 0x01, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00,
-        0xdb, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0xdf, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     };
     static EWRAM_DATA struct HostMailbox before = {0};
     ResetHost(0);
@@ -279,7 +279,7 @@ TEST("Host interface snapshots are opt in, stable and separate from pacing")
         gSaveBlock2Ptr->playerGender = gender;
     }
 
-    // Pacing stays reserved and no snapshot writes the host's regions.
+    // HostInterface_Update writes no pacing (the main loop does, after each VBlank) and no host region.
     ResetHost(0xFFFFFFFF);
     for (u32 i = 0; i < 4; i++)
         HostInterface_Update();

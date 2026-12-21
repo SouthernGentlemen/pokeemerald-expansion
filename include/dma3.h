@@ -52,5 +52,6 @@ s16 RequestDma3Copy(const void *src, void *dest, u16 size, u32 mode);
 s16 RequestDma3CopyComp(const void *src, void *dest, u16 size, u32 mode, bool8 compressedFast, u8 frame);
 s16 RequestDma3Fill(s32 value, void *dest, u16 size, u32 mode);
 s16 CheckForSpaceForDma3Request(s16 index);
+u32 GetDma3PendingRequests(u32 *bytes); // HOST_INTERFACE or TESTING builds only
 
 #endif // GUARD_DMA3_H

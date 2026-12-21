@@ -20,13 +20,13 @@
 
 #define HOST_CAP_SESSION    (1 << 0)
 #define HOST_CAP_APPEARANCE (1 << 1)
-#define HOST_CAP_PACING     (1 << 2) // Reserved for E06.
+#define HOST_CAP_PACING     (1 << 2) // E06: speed control and pacing counters (below)
 #define HOST_CAP_COMMANDS   (1 << 3)
 #define HOST_CAP_BATTLE     (1 << 4) // E05: LEGAL, ACTION, prompts and outcomes (plaza_exhibition.h)
 #define HOST_CAP_MENU       (1 << 5) // Reserved for E07.
 #define HOST_CAP_ROSTER     (1 << 6)
 #define HOST_CAP_EXHIBITION (1 << 7) // E04: LINEUP, START, FINISH and ABORT (plaza_exhibition.h)
-#define HOST_CAPS (HOST_CAP_SESSION | HOST_CAP_APPEARANCE | HOST_CAP_COMMANDS | HOST_CAP_BATTLE | HOST_CAP_ROSTER | HOST_CAP_EXHIBITION)
+#define HOST_CAPS (HOST_CAP_SESSION | HOST_CAP_APPEARANCE | HOST_CAP_PACING | HOST_CAP_COMMANDS | HOST_CAP_BATTLE | HOST_CAP_ROSTER | HOST_CAP_EXHIBITION)
 
 #define HOST_WRITER_ENGINE 0
 #define HOST_WRITER_HOST   1
@@ -139,9 +139,47 @@ struct HostAppearance
     u8 reserved[50];
 };
 
-struct HostReserved64
+// E06 pacing, agreed at Sync 05. The host writes speed (and zeros), then seq.
+// The engine reads it once per main loop pass, after that pass's VBlank.
+struct HostControl
 {
-    u8 reserved[64];
+    u32 seq;            // a new nonzero value is a new request, even an invalid one
+    u8 speed;           // 1, 2, 4 or 8 game updates per pass
+    u8 reserved[59];    // must be zero
+};
+
+enum HostPacingReason
+{
+    HOST_PACE_OK,             // the requested speed applies
+    HOST_PACE_NO_REQUEST,
+    HOST_PACE_INVALID,        // a speed other than 1, 2, 4 or 8
+    HOST_PACE_PADDING,        // a nonzero control byte at 5-63
+    HOST_PACE_SHARED_BATTLE,  // a duel or co-op match from START through its outcome
+    HOST_PACE_SAVE,           // a multi-pass flash save
+    HOST_PACE_LINK,           // a link or wireless session
+};
+
+#define HOST_PACE_MAX 8
+
+// Snapshot: seq is odd while the engine writes and even once stable. Counters
+// count from boot with or without the capability and wrap modulo 2^32.
+struct HostPacing
+{
+    u32 seq;
+    u32 ack;            // the last control seq read
+    u8 requested;       // the raw speed byte read with it, 0 before any
+    u8 applied;         // game updates the next pass may run
+    u8 reason;          // enum HostPacingReason
+    u8 pad;
+    u32 passes;         // main loop passes, one per WaitForVBlank
+    u32 vblanks;        // hardware VBlank interrupts
+    u32 updates;        // completed game updates
+    u8 reserved[40];
+};
+
+struct HostCounters
+{
+    u32 passes, vblanks, updates;
 };
 
 struct HostMailbox
@@ -152,8 +190,8 @@ struct HostMailbox
     struct HostReply reply;
     struct HostSession session;
     struct HostAppearance appearance;
-    struct HostReserved64 pacing;
-    struct HostReserved64 control;
+    struct HostPacing pacing;
+    struct HostControl control;
 };
 
 struct HostRegionInfo
@@ -181,6 +219,12 @@ extern const struct HostRegionInfo gHostRegions[];
 void HostInterface_Init(void);
 void HostInterface_Update(void);
 bool32 HostInterface_GetStagedTeam(struct RentalTeam *team);
+
+// Pacing (main.c runs the passes). gHostCounters lives in EWRAM, so a reset clears it.
+extern struct HostCounters gHostCounters;
+extern u8 gHostPassUpdates; // game updates completed so far in the current pass
+u32 HostInterface_EndPass(void);  // after WaitForVBlank: count the pass, read control, publish; returns the next pass's speed
+u32 HostInterface_PaceLimit(void); // the limit reason (5, 6 or 4) that holds now, or 0
 #endif
 
 #endif // GUARD_HOST_INTERFACE_H

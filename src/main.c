@@ -12,6 +12,7 @@
 #include "play_time.h"
 #include "random.h"
 #include "dma3.h"
+#include "sprite.h"
 #include "gba/flash_internal.h"
 #include "load_save.h"
 #include "gpu_regs.h"
@@ -135,10 +136,43 @@ void AgbMain(void)
     AgbMainLoop();
 }
 
+#if HOST_INTERFACE || TESTING
+// Host pacing (host_interface.h, bit 2). A pass is one WaitForVBlank. At the speed
+// the host interface applied it runs up to that many game updates first. Another
+// update waits for the VBlank instead when the screen changed or dropped its VBlank
+// callback, when a speed limit now holds, or when the VBlank already has much to copy.
+#define PACE_DMA_REQUESTS  32
+#define PACE_DMA_BYTES     (16 * 1024)
+#define PACE_SPRITE_COPIES 32
+
+static EWRAM_DATA u8 sPassSpeed = 0; // zero after a reset: 1x
+
+static bool32 MayRunAnotherUpdate(MainCallback cb1, MainCallback cb2, IntrCallback vblank)
+{
+    u32 bytes;
+
+    if (gMain.callback1 != cb1 || gMain.callback2 != cb2 || gMain.vblankCallback != vblank || vblank == NULL)
+        return FALSE;
+    if (HostInterface_PaceLimit() != HOST_PACE_OK)
+        return FALSE;
+    if (GetDma3PendingRequests(&bytes) > PACE_DMA_REQUESTS || bytes > PACE_DMA_BYTES)
+        return FALSE;
+    return GetSpriteCopyRequestCount() <= PACE_SPRITE_COPIES;
+}
+#endif
+
 void AgbMainLoop(void)
 {
     for (;;)
     {
+#if HOST_INTERFACE || TESTING
+        MainCallback cb1 = gMain.callback1, cb2 = gMain.callback2;
+        IntrCallback vblank = gMain.vblankCallback;
+
+        // Each game update is the standalone loop body up to PlayTimeCounter_Update.
+        for (;;)
+        {
+#endif
         ReadKeys();
 
         if (gSoftResetDisabled == FALSE
@@ -172,6 +206,12 @@ void AgbMainLoop(void)
         }
 
         PlayTimeCounter_Update();
+#if HOST_INTERFACE || TESTING
+            gHostCounters.updates++;
+            if (++gHostPassUpdates >= sPassSpeed || !MayRunAnotherUpdate(cb1, cb2, vblank))
+                break;
+        }
+#endif
         MapMusicMain();
 #if HOST_INTERFACE
         HostInterface_Update();
@@ -180,6 +220,9 @@ void AgbMainLoop(void)
             gTestRunnerFrameHook();
 #endif
         WaitForVBlank();
+#if HOST_INTERFACE || TESTING
+        sPassSpeed = HostInterface_EndPass();
+#endif
     }
 }
 
@@ -276,9 +319,18 @@ void InitKeys(void)
     gMain.newKeysRaw = 0;
 }
 
+#if TESTING
+// Tests hold keys across main loop passes: TEST_RUNNER_KEYS_ON | keys replaces REG_KEYINPUT.
+EWRAM_DATA u16 gTestRunnerKeys = 0;
+#endif
+
 static void ReadKeys(void)
 {
     u16 keyInput = REG_KEYINPUT ^ KEYS_MASK;
+#if TESTING
+    if (gTestRunnerKeys & TEST_RUNNER_KEYS_ON)
+        keyInput = gTestRunnerKeys & KEYS_MASK;
+#endif
     gMain.newKeysRaw = keyInput & ~gMain.heldKeysRaw;
     gMain.newKeys = gMain.newKeysRaw;
     gMain.newAndRepeatedKeys = gMain.newKeysRaw;
@@ -367,6 +419,9 @@ static void VBlankIntr(void)
         LinkVSync();
 
     gMain.vblankCounter1++;
+#if HOST_INTERFACE || TESTING
+    gHostCounters.vblanks++;
+#endif
 
     if (gTrainerHillVBlankCounter && *gTrainerHillVBlankCounter < 0xFFFFFFFF)
         (*gTrainerHillVBlankCounter)++;

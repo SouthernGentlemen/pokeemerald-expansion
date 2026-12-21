@@ -431,7 +431,7 @@ TEST("Plaza field CPU pairs: learnable moves, never two Ghosts, picked by matchI
 }
 
 // Battles. A scripted host answers both seats through the mailbox once per frame.
-enum { VARIANT_PLAY, VARIANT_FORFEIT, VARIANT_FAINT };
+enum { VARIANT_PLAY, VARIANT_FORFEIT, VARIANT_FAINT, VARIANT_PACED }; // E06: PLAY with 8x requested
 
 struct FieldScenario
 {
@@ -448,6 +448,7 @@ static EWRAM_DATA struct
     u32 seq, progress, lastProgress, partyHash, bagHash;
     u32 handled[PLAZA_SIDES];
     u32 faintedAt, faintedSeat, promptsAfterFaint;
+    u32 limitedPasses, lastUpdates;
     bool8 checked, rawPrompt, fainted;
     u8 legal[HOST_REPLY_PAYLOAD];
 } sBot = {0};
@@ -567,6 +568,17 @@ static void HostBot(void)
     const struct FieldScenario *s = sBot.s;
     const volatile struct HostSession *se = &gHostMailbox.session;
 
+    // E06: a shared battle holds 1x from START until the outcome, one update a pass.
+    if (s->variant == VARIANT_PACED && gPlazaExhibition.battle.outcome == PLAZA_OUTCOME_NONE && gHostMailbox.pacing.seq != 0)
+    {
+        EXPECT_EQ(gHostMailbox.pacing.ack, 1);
+        EXPECT_EQ(gHostMailbox.pacing.requested, 8);
+        EXPECT_EQ(gHostMailbox.pacing.applied, 1);
+        EXPECT_EQ(gHostMailbox.pacing.reason, HOST_PACE_SHARED_BATTLE);
+        if (sBot.limitedPasses++ != 0)
+            EXPECT_EQ(gHostCounters.updates - sBot.lastUpdates, 1);
+        sBot.lastUpdates = gHostCounters.updates;
+    }
     HostInterface_Update();
     if (s->variant == VARIANT_FAINT && !sBot.fainted && (se->seatsAlive == 1 || se->seatsAlive == 2))
     {
@@ -667,6 +679,16 @@ static void CB2_FieldBattleTestEnd(void)
     EXPECT_EQ(se->field, 1);
     EXPECT_EQ(se->prompts[0].requestId | se->prompts[1].requestId, 0);
     EXPECT_EQ(se->lastRequestId, gPlazaExhibition.battle.lastRequestId);
+    if (s->variant == VARIANT_PACED)
+    {
+        // Released at the outcome: the battle's end ran at the requested 8x.
+        Test_MgbaPrintf("e06 FIELD paced match=%d limitedPasses=%d outcome=%d turns=%d last=%d applied=%d reason=%d",
+                        s->matchId, sBot.limitedPasses, se->outcome, se->turns, se->lastRequestId,
+                        gHostMailbox.pacing.applied, gHostMailbox.pacing.reason);
+        EXPECT_GT(sBot.limitedPasses, 100);
+        EXPECT_EQ(gHostMailbox.pacing.applied, 8);
+        EXPECT_EQ(gHostMailbox.pacing.reason, HOST_PACE_OK);
+    }
 
     // The real party, bag, money and options are back before the field returns.
     EXPECT_EQ(COUNT, 4);
@@ -755,6 +777,11 @@ static void FieldBattle_Run(void *data)
     sBot.s = s;
     sBot.seq = SEQ0;
     FieldSetUp(HOST_CAPS);
+    if (s->variant == VARIANT_PACED)
+    {
+        gHostMailbox.control.speed = 8;
+        gHostMailbox.control.seq = 1;
+    }
     sBot.partyHash = Fnv1a(PARTY, sizeof(PARTY));
     sBot.bagHash = Fnv1a(&gSaveBlock1Ptr->bag, sizeof(gSaveBlock1Ptr->bag));
     MakeLead(lead, s->remote, s->remoteLevel, s->remoteMoves[0], s->remoteMoves[1], s->remoteMoves[2], s->remoteMoves[3],
@@ -840,6 +867,8 @@ static const struct TestRunner sFieldBattleRunner =
 
 FIELD_BATTLE_TEST("Plaza field duel: both seats prompted to a knockout, then FINISH puts nothing back twice",
                   7, PLAZA_MODE_DUEL, 0, VARIANT_PLAY, SPECIES_POOCHYENA, 18, MOVE_BITE, MOVE_TACKLE, MOVE_HOWL, MOVE_NONE);
+FIELD_BATTLE_TEST("Plaza field duel at 8x requested: the shared battle holds 1x until the outcome",
+                  7, PLAZA_MODE_DUEL, 0, VARIANT_PACED, SPECIES_POOCHYENA, 18, MOVE_BITE, MOVE_TACKLE, MOVE_HOWL, MOVE_NONE);
 FIELD_BATTLE_TEST("Plaza field duel: the guest forfeits its first request, then ABORT clears the match",
                   13, PLAZA_MODE_DUEL, 0, VARIANT_FORFEIT, SPECIES_SHROOMISH, 22, MOVE_ABSORB, MOVE_TACKLE, MOVE_STUN_SPORE, MOVE_LEECH_SEED);
 FIELD_BATTLE_TEST("Plaza field co-op: Bagon and Swablu (pair 0) against both allies to a knockout",

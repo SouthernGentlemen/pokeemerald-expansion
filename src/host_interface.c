@@ -6,7 +6,10 @@
 #include "main.h"
 #include "plaza_exhibition.h"
 #include "plaza_transport.h"
+#include "link.h"
 #include "pokemon_storage_system.h"
+#include "save.h"
+#include "task.h"
 #include "test_area.h"
 #include "constants/characters.h"
 
@@ -68,6 +71,19 @@ ASSERT_FIELD(HostAppearance, frontPic, 10);
 ASSERT_FIELD(HostAppearance, appearanceGender, 12);
 ASSERT_FIELD(HostAppearance, storyGender, 13);
 ASSERT_FIELD(HostAppearance, reserved, 14);
+ASSERT_FIELD(HostControl, speed, 4);
+ASSERT_FIELD(HostControl, reserved, 5);
+STATIC_ASSERT(sizeof(struct HostControl) == 64, HostControlSize);
+ASSERT_FIELD(HostPacing, ack, 4);
+ASSERT_FIELD(HostPacing, requested, 8);
+ASSERT_FIELD(HostPacing, applied, 9);
+ASSERT_FIELD(HostPacing, reason, 10);
+ASSERT_FIELD(HostPacing, pad, 11);
+ASSERT_FIELD(HostPacing, passes, 12);
+ASSERT_FIELD(HostPacing, vblanks, 16);
+ASSERT_FIELD(HostPacing, updates, 20);
+ASSERT_FIELD(HostPacing, reserved, 24);
+STATIC_ASSERT(sizeof(struct HostPacing) == 64, HostPacingSize);
 ASSERT_FIELD(HostRegionInfo, offset, 12);
 ASSERT_FIELD(HostRegionInfo, size, 14);
 ASSERT_FIELD(HostRegionInfo, writer, 16);
@@ -96,6 +112,26 @@ struct HostState
 };
 
 static EWRAM_DATA struct HostState sHost = {0};
+
+enum PaceRequest
+{
+    PACE_NONE,
+    PACE_VALID,
+    PACE_INVALID,
+    PACE_PADDING,
+};
+
+// The cached request. Without bit 2 on both sides it is discarded, like the region;
+// only a reset forgets lastSeq.
+struct HostPace
+{
+    u32 lastSeq;
+    u8 request, raw, enabled, pad;
+};
+
+static EWRAM_DATA struct HostPace sPace = {0};
+EWRAM_DATA struct HostCounters gHostCounters = {0};
+EWRAM_DATA u8 gHostPassUpdates = 0;
 
 #define REGION_INFO(member, name, offset, size, writer) {name, offset, size, writer},
 const struct HostRegionInfo gHostRegions[] = { HOST_REGIONS(REGION_INFO) };
@@ -129,6 +165,9 @@ void HostInterface_Init(void)
 {
     volatile struct HostMailbox *mb = MAILBOX;
     memset(&sHost, 0, sizeof(sHost));
+    memset(&sPace, 0, sizeof(sPace)); // A reset clears the request and the counters.
+    memset(&gHostCounters, 0, sizeof(gHostCounters));
+    gHostPassUpdates = 0;
     memset(&gPlazaExhibition, 0, sizeof(gPlazaExhibition)); // A reset ends any match.
     ClearWords(&mb->header, sizeof(mb->header));
     ClearWords(&mb->reply, sizeof(mb->reply));
@@ -354,6 +393,96 @@ void HostInterface_Update(void)
         WriteSession(&mb->session);
     if (caps & HOST_CAP_APPEARANCE)
         WriteAppearance(&mb->appearance);
+}
+
+// Limits in priority order. Each holds the game at 1x only when it reduces speed.
+u32 HostInterface_PaceLimit(void)
+{
+    if (FuncIsActiveTask(Task_LinkFullSave))
+        return HOST_PACE_SAVE;
+    if (gWirelessCommType != 0 || gReceivedRemoteLinkPlayers || IsLinkOpen())
+        return HOST_PACE_LINK;
+    // A duel or co-op match is shared with another player from START until its outcome.
+    if (gPlazaExhibition.state == PLAZA_EXHIBITION_ACTIVE
+     && (gPlazaExhibition.mode == PLAZA_MODE_DUEL || gPlazaExhibition.mode == PLAZA_MODE_COOP)
+     && gPlazaExhibition.battle.outcome == 0)
+        return HOST_PACE_SHARED_BATTLE;
+    return HOST_PACE_OK;
+}
+
+static bool32 ValidSpeed(u32 speed)
+{
+    return speed == 1 || speed == 2 || speed == 4 || speed == 8;
+}
+
+// Only a new nonzero seq is read; zero and repeats keep the cached request.
+static void ReadControl(volatile struct HostMailbox *mb)
+{
+    u32 seq = mb->control.seq;
+    u32 padding = 0;
+
+    if (seq == 0 || seq == sPace.lastSeq)
+        return;
+    sPace.lastSeq = seq;
+    sPace.raw = mb->control.speed;
+    for (u32 i = 0; i < sizeof(mb->control.reserved); i++)
+        padding |= mb->control.reserved[i];
+    if (padding != 0)
+        sPace.request = PACE_PADDING;
+    else if (!ValidSpeed(sPace.raw))
+        sPace.request = PACE_INVALID;
+    else
+        sPace.request = PACE_VALID;
+}
+
+// Called by the main loop after each WaitForVBlank: the end of a pass.
+u32 HostInterface_EndPass(void)
+{
+    volatile struct HostMailbox *mb = MAILBOX;
+    volatile struct HostPacing *p = &mb->pacing;
+    u32 reason, applied = 1, seq;
+
+    gHostCounters.passes++;
+    gHostPassUpdates = 0;
+    if (!(mb->host.caps & gHostDescriptor.caps & HOST_CAP_PACING))
+    {
+        // Clear the region and discard the request, but remember the last seq read:
+        // a host that re-enables the bit publishes its selection with a fresh seq.
+        if (sPace.enabled)
+            ClearWords(p, sizeof(*p));
+        sPace.request = PACE_NONE;
+        sPace.raw = 0;
+        sPace.enabled = FALSE;
+        return 1;
+    }
+    sPace.enabled = TRUE;
+    ReadControl(mb);
+    if (sPace.request == PACE_NONE)
+        reason = HOST_PACE_NO_REQUEST;
+    else if (sPace.request == PACE_INVALID)
+        reason = HOST_PACE_INVALID;
+    else if (sPace.request == PACE_PADDING)
+        reason = HOST_PACE_PADDING;
+    else if (sPace.raw > 1 && (reason = HostInterface_PaceLimit()) != HOST_PACE_OK)
+        applied = 1;
+    else
+    {
+        reason = HOST_PACE_OK;
+        applied = sPace.raw;
+    }
+
+    seq = p->seq | 1;
+    p->seq = seq;
+    p->ack = sPace.lastSeq;
+    p->requested = sPace.raw;
+    p->applied = applied;
+    p->reason = reason;
+    p->pad = 0;
+    p->passes = gHostCounters.passes;
+    p->vblanks = gHostCounters.vblanks;
+    p->updates = gHostCounters.updates;
+    p->seq = seq + 1;
+    return applied;
 }
 
 bool32 HostInterface_GetStagedTeam(struct RentalTeam *team)

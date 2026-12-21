@@ -2330,3 +2330,11 @@ bool32 ShouldCheckForUnionRoom(void)
 
     return FALSE;
 }
+
+#if HOST_INTERFACE || TESTING
+// For host pacing (at the end, so asserts keep their line numbers): a wired link is open from OpenLink until CloseLink.
+bool32 IsLinkOpen(void)
+{
+    return sLinkOpen;
+}
+#endif

@@ -210,3 +210,19 @@ s16 CheckForSpaceForDma3Request(s16 index)
         return 0;
     }
 }
+
+#if HOST_INTERFACE || TESTING
+// For host pacing: the requests still queued for the next VBlank, and their bytes.
+u32 GetDma3PendingRequests(u32 *bytes)
+{
+    u32 i, cursor = sDma3RequestCursor;
+
+    *bytes = 0;
+    for (i = 0; i < MAX_DMA_REQUESTS && sDma3Requests[cursor].dest != NULL; i++)
+    {
+        *bytes += sDma3Requests[cursor].size;
+        cursor = INCREMENT_OR_WRAP(cursor, MAX_DMA_REQUESTS);
+    }
+    return i;
+}
+#endif

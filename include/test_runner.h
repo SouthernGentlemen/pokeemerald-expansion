@@ -14,6 +14,8 @@ extern const bool8 gTestRunnerSkipIsFail;
 // Called once per main-loop iteration after the callbacks, where host builds run
 // HostInterface_Update; a test that plays the host sets it and clears it after.
 extern void (*gTestRunnerFrameHook)(void);
+#define TEST_RUNNER_KEYS_ON (1 << 15)
+extern u16 gTestRunnerKeys;
 
 enum Gimmick;
 
