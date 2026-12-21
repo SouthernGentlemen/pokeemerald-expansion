@@ -485,7 +485,7 @@ static void FadeStage(void)
             return;
         CpuFill16(RGB_WHITE, gPlttBufferUnfaded, PLTT_SIZE);
         CpuFill16(RGB_WHITE, gPlttBufferFaded, PLTT_SIZE);
-        BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
+        EXPECT(BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK));
         break;
     case 2:
         BeginHardwarePaletteFade(BLDCNT_TGT1_ALL | BLDCNT_EFFECT_DARKEN, 0, 0, 16, FALSE);
@@ -585,6 +585,10 @@ static void Pace_Run(void *data)
     case PACE_DMA:
         for (u32 i = 0; i < DMA_SIZE; i++)
             sDmaSource[i] = i * 7;
+        break;
+    case PACE_FADE:
+        // An earlier test can leave a fade running, which BeginNormalPaletteFade would refuse.
+        ResetPaletteFade();
         break;
     case PACE_SPRITES:
         ResetSpriteData();
