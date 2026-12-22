@@ -53,6 +53,7 @@ enum HostCommandId
 {
     HOST_CMD_PING = 0x0001,       // len 0; reply u16 major, u16 minor
     HOST_CMD_STAGE_TEAM = 0x0010, // len PLAZA_WIRE_TEAM_SIZE (plaza_transport.h); needs HOST_CAP_ROSTER
+    HOST_CMD_RENTALS = 0x0011,    // len 4; reply first, 3, dirty, 0, u32 check, 3 live rental records (host_field.h); needs HOST_CAP_ROSTER
     // Exhibition commands need HOST_CAP_EXHIBITION; payloads in plaza_exhibition.h.
     HOST_CMD_LINEUP = 0x0020,     // len PLAZA_LINEUP_SIZE; reply side, staged, rentals[3], ban, pad[2]
     HOST_CMD_START = 0x0021,      // len 8; reply u32 matchId, mode, localSide, partyCount, opponentCount, leads[2], pad[2]
@@ -64,6 +65,7 @@ enum HostCommandId
     // Field matches need HOST_CAP_EXHIBITION and HOST_CAP_BATTLE; payloads in plaza_exhibition.h.
     HOST_CMD_FIELD_LEAD = 0x0024,  // len 0; reply lead record[28], party slot, partyCount, pad[2]
     HOST_CMD_FIELD_START = 0x0025, // len 44; reply matchId, mode, localSide, slot, cpuPair, species[2], cpuSpecies[2]
+    HOST_CMD_FIELD_VIEW = 0x0026,  // len 0; reply readiness, avatar, trainer name and map label (host_field.h); needs HOST_CAP_SESSION
     // Platform commands need HOST_CAP_MENU; payloads in host_platform.h.
     HOST_CMD_OFFER = 0x0040,          // len 8: u32 generation, u32 actions; reply the same
     HOST_CMD_PLATFORM_REPLY = 0x0041, // len 13-212; reply u32 generation, u32 exchangeId, step, state, pad[2]
@@ -231,7 +233,9 @@ extern const struct HostDescriptor gHostDescriptor;
 extern const struct HostRegionInfo gHostRegions[];
 void HostInterface_Init(void);
 void HostInterface_Update(void);
+#if TESTING
 bool32 HostInterface_GetStagedTeam(struct RentalTeam *team);
+#endif
 
 // Pacing (main.c runs the passes). gHostCounters lives in EWRAM, so a reset clears it.
 extern struct HostCounters gHostCounters;

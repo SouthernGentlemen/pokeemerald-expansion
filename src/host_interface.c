@@ -3,6 +3,7 @@
 
 #if HOST_INTERFACE || TESTING
 #include "host_catalog.h"
+#include "host_field.h"
 #include "host_platform.h"
 #include "main.h"
 #include "plaza_exhibition.h"
@@ -296,6 +297,9 @@ static void HandleCommand(volatile struct HostMailbox *mb, u32 seq, u32 caps)
             else
                 status = StageTeam(mb);
             break;
+        case HOST_CMD_RENTALS:
+            status = Exhibition(mb, caps, HOST_CAP_ROSTER, len, HOST_RENTALS_SIZE, HostField_Rentals, &replyLen);
+            break;
         case HOST_CMD_LINEUP:
             status = Exhibition(mb, caps, HOST_CAP_EXHIBITION, len, PLAZA_LINEUP_SIZE, PlazaExhibitionLineup, &replyLen);
             break;
@@ -319,6 +323,9 @@ static void HandleCommand(volatile struct HostMailbox *mb, u32 seq, u32 caps)
             break;
         case HOST_CMD_FIELD_START:
             status = Exhibition(mb, caps, HOST_CAP_EXHIBITION | HOST_CAP_BATTLE, len, PLAZA_FIELD_START_SIZE, PlazaFieldStart, &replyLen);
+            break;
+        case HOST_CMD_FIELD_VIEW:
+            status = Exhibition(mb, caps, HOST_CAP_SESSION, len, 0, HostField_View, &replyLen);
             break;
         case HOST_CMD_OFFER:
         case HOST_CMD_PLATFORM_REPLY:
@@ -537,6 +544,7 @@ u32 HostInterface_EndPass(void)
     return applied;
 }
 
+#if TESTING
 bool32 HostInterface_GetStagedTeam(struct RentalTeam *team)
 {
     if (!sHost.staged)
@@ -544,5 +552,6 @@ bool32 HostInterface_GetStagedTeam(struct RentalTeam *team)
     *team = sHost.team;
     return TRUE;
 }
+#endif
 
 #endif // HOST_INTERFACE || TESTING

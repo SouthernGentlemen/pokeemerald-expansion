@@ -48,7 +48,9 @@ extern const struct HostCatalogTable gPlazaSpeciesTable;
 extern const struct HostCatalogTable gPlazaPresetTable;
 extern const struct HostCatalogTable gPlazaPresetNameTable;
 extern const struct HostCatalogTable gTrainerLookTable;
+#if TESTING
 u32 HostCatalog_Field(const char *name);
+#endif
 #endif
 
 #endif // GUARD_HOST_CATALOG_H

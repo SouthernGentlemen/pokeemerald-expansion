@@ -120,13 +120,18 @@ static void Restore(void)
     memset(&EX, 0, sizeof(EX));
 }
 
+bool32 PlazaCourtReady(void)
+{
+    return EX.state != PLAZA_EXHIBITION_ACTIVE && Ready();
+}
+
 u32 PlazaExhibitionLineup(const u8 *p, u8 *reply, u16 *replyLen)
 {
     struct PlazaLineup lineup;
     struct PlazaWireTeam wire;
     u32 side = p[PLAZA_LINEUP_SIDE];
 
-    if (EX.state == PLAZA_EXHIBITION_ACTIVE || !Ready())
+    if (!PlazaCourtReady())
         return HOST_BAD_STATE;
     memcpy(wire.bytes, &p[PLAZA_LINEUP_TEAM], sizeof(wire.bytes));
     if (side >= PLAZA_SIDES || p[PLAZA_LINEUP_BAN] >= PARTY_SIZE

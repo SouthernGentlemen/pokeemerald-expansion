@@ -325,7 +325,7 @@ endif
 C_SRCS_IN := $(wildcard $(C_SUBDIR)/*.c $(C_SUBDIR)/*/*.c $(C_SUBDIR)/*/*/*.c)
 C_SRCS := $(foreach src,$(C_SRCS_IN),$(if $(findstring .inc.c,$(src)),,$(src)))
 # Link the host interface, transport and catalog only where they are used, so the default ROM matches a build without them.
-HOST_C_SRCS := $(C_SUBDIR)/host_interface.c $(C_SUBDIR)/host_platform.c $(C_SUBDIR)/host_catalog.c $(C_SUBDIR)/plaza_transport.c
+HOST_C_SRCS := $(C_SUBDIR)/host_interface.c $(C_SUBDIR)/host_platform.c $(C_SUBDIR)/host_catalog.c $(C_SUBDIR)/host_field.c $(C_SUBDIR)/plaza_transport.c
 ifeq ($(HOST)$(TEST),00)
   C_SRCS := $(filter-out $(HOST_C_SRCS),$(C_SRCS))
 endif

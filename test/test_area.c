@@ -73,44 +73,6 @@ TEST("Test area stylist uses available front and back pictures and restores walk
     gSaveBlock3Ptr->trainerLook = 0;
 }
 
-TEST("Test area EV training can be reset and repeated with immediate stat changes")
-{
-    struct Pokemon mon;
-    s16 spread[NUM_STATS] = {252, 252, 0, 6, 0, 0};
-    s16 reset[NUM_STATS] = {};
-    CreateMonWithIVs(&mon, SPECIES_SWAMPERT, 50, 0, OTID_STRUCT_PRESET(0), MAX_PER_STAT_IVS);
-    u32 hp = GetMonData(&mon, MON_DATA_MAX_HP);
-    EXPECT(ApplyTestEVs(&mon, spread));
-    EXPECT_EQ(GetMonEVCount(&mon), 510);
-    EXPECT_GT(GetMonData(&mon, MON_DATA_MAX_HP), hp);
-    EXPECT(ApplyTestEVs(&mon, reset));
-    EXPECT_EQ(GetMonEVCount(&mon), 0);
-    EXPECT_EQ(GetMonData(&mon, MON_DATA_MAX_HP), hp);
-    spread[0] = 0;
-    spread[STAT_SPATK] = 252;
-    EXPECT(ApplyTestEVs(&mon, spread));
-    EXPECT_EQ(GetMonData(&mon, MON_DATA_SPATK_EV), 252);
-    EXPECT_EQ(GetMonData(&mon, MON_DATA_HP_EV), 0);
-}
-
-TEST("Test area EV training rejects invalid spreads and eggs atomically")
-{
-    struct Pokemon mon;
-    s16 spread[NUM_STATS] = {252, 252, 7};
-    CreateMonWithIVs(&mon, SPECIES_SWAMPERT, 50, 0, OTID_STRUCT_PRESET(0), MAX_PER_STAT_IVS);
-    EXPECT(!ApplyTestEVs(&mon, spread));
-    spread[1] = 253;
-    spread[0] = 0;
-    EXPECT(!ApplyTestEVs(&mon, spread));
-    spread[1] = -1;
-    EXPECT(!ApplyTestEVs(&mon, spread));
-    spread[1] = 4;
-    u32 egg = TRUE;
-    SetMonData(&mon, MON_DATA_IS_EGG, &egg);
-    EXPECT(!ApplyTestEVs(&mon, spread));
-    EXPECT_EQ(GetMonEVCount(&mon), 0);
-}
-
 static void InitRoomMenuTest(void)
 {
     static const struct BgTemplate bg = {.bg = 0, .mapBaseIndex = 31};
@@ -130,32 +92,6 @@ static void PressRoomKey(u16 key)
     gMain.newKeys = gMain.newAndRepeatedKeys = 0;
     ClearDma3Requests();
     ClearSpriteCopyRequests();
-}
-
-TEST("Test area EV editor discards drafts, applies spreads and resets on demand")
-{
-    struct Pokemon *mon = gParties[B_TRAINER_PLAYER];
-    CreateMon(mon, SPECIES_SWAMPERT, 50, 0, OTID_STRUCT_PRESET(0));
-    gSpecialVar_0x8004 = 0;
-    InitRoomMenuTest();
-    ShowTestEVEditor();
-    PressRoomKey(A_BUTTON);
-    PressRoomKey(B_BUTTON);
-    EXPECT_EQ(GetMonEVCount(mon), 0);
-    ShowTestEVEditor();
-    PressRoomKey(A_BUTTON);
-    PressRoomKey(DPAD_DOWN);
-    PressRoomKey(A_BUTTON);
-    PressRoomKey(DPAD_DOWN);
-    PressRoomKey(R_BUTTON);
-    PressRoomKey(DPAD_RIGHT);
-    PressRoomKey(START_BUTTON);
-    EXPECT_EQ(GetMonEVCount(mon), 509);
-    ShowTestEVEditor();
-    PressRoomKey(SELECT_BUTTON);
-    PressRoomKey(START_BUTTON);
-    EXPECT_EQ(GetMonEVCount(mon), 0);
-    FreeAllOverworldWindowBuffers();
 }
 
 TEST("Test area stylist cycles every preview and cancels without changing the player")
@@ -352,5 +288,110 @@ TEST("Test area training supplies and natures edit the rental without touching a
     EXPECT_EQ(GetMonData(lead, MON_DATA_SPECIES), SPECIES_TORCHIC);
     EXPECT(CheckBagHasItem(ITEM_HP_UP, 1));
     EXPECT(!CheckBagHasItem(ITEM_FOCUS_SASH, 1));
+    FreeAllOverworldWindowBuffers();
+}
+
+TEST("Test area rental spreads reject 511 EVs, 253 in a stat and an IV of 32")
+{
+    struct RentalTeam team = {};
+    PlazaPreset(&team, 0);
+    struct Rental *r = &team.mons[0];
+    static const u8 full[NUM_STATS] = {252, 252, 0, 6, 0, 0};
+    memcpy(r->ev, full, sizeof(full));
+    EXPECT(PlazaValid(r));
+    r->ev[STAT_DEF] = 1;
+    EXPECT(!PlazaValid(r));
+    memset(r->ev, 0, sizeof(r->ev));
+    EXPECT(PlazaValid(r));
+    r->ev[STAT_ATK] = MAX_PER_STAT_EVS + 1;
+    EXPECT(!PlazaValid(r));
+    r->ev[STAT_ATK] = 0;
+    r->iv[STAT_SPEED] = MAX_PER_STAT_IVS + 1;
+    EXPECT(!PlazaValid(r));
+}
+
+// Opens the Training desk on the lead's HP row, with no EVs trained yet.
+static struct Rental *OpenTraining(struct Pokemon *lead)
+{
+    struct Rental *r = &gSaveBlock3Ptr->plaza.current.mons[0];
+    struct RentalTeam team = {};
+
+    InitRoomMenuTest();
+    ResetPokemonStorageSystem();
+    memset(&gSaveBlock3Ptr->plaza, 0, sizeof(gSaveBlock3Ptr->plaza));
+    ZeroPlayerPartyMons();
+    CreateMonWithIVs(lead, SPECIES_TORCHIC, 9, 7, OTID_STRUCT_PRESET(1), 30);
+    CalculatePlayerPartyCount();
+    PlazaPreset(&team, 0);
+    memset(team.mons[0].ev, 0, sizeof(team.mons[0].ev));
+    EXPECT(PlazaCheckIn(&team));
+    gSpecialVar_0x8004 = 9;
+    ShowPlazaMenu();
+    PressRoomKey(A_BUTTON);
+    return r;
+}
+
+TEST("Test area training desk applies EVs and IVs at once, and Reset member restores the set")
+{
+    struct Pokemon *lead = &gParties[B_TRAINER_PLAYER][0];
+    struct Rental *r = OpenTraining(lead);
+    u32 hp = GetMonData(lead, MON_DATA_MAX_HP);
+
+    PressRoomKey(DPAD_LEFT);
+    EXPECT_EQ(r->ev[STAT_HP], 0);
+    PressRoomKey(DPAD_RIGHT);
+    EXPECT_EQ(r->ev[STAT_HP], 4);
+    EXPECT_EQ(GetMonData(lead, MON_DATA_HP_EV), 4);
+    EXPECT_EQ(GetMonData(lead, MON_DATA_MAX_HP), hp + 1);
+    PressRoomKey(DPAD_LEFT);
+    EXPECT_EQ(GetMonData(lead, MON_DATA_MAX_HP), hp);
+    PressRoomKey(A_BUTTON);
+    PressRoomKey(DPAD_RIGHT);
+    EXPECT_EQ(r->iv[STAT_HP], MAX_PER_STAT_IVS);
+    PressRoomKey(DPAD_LEFT);
+    EXPECT_EQ(r->iv[STAT_HP], MAX_PER_STAT_IVS - 1);
+    EXPECT_EQ(GetMonData(lead, MON_DATA_HP_IV), MAX_PER_STAT_IVS - 1);
+    EXPECT_EQ(GetMonData(lead, MON_DATA_MAX_HP), hp - 1);
+    EXPECT(gSaveBlock3Ptr->plaza.dirty);
+    PressRoomKey(B_BUTTON);
+    PressRoomKey(B_BUTTON);
+
+    gSpecialVar_0x8004 = 1;
+    ShowPlazaMenu();
+    for (u32 i = 0; i < 7; i++)
+        PressRoomKey(DPAD_DOWN);
+    PressRoomKey(A_BUTTON);
+    PressRoomKey(A_BUTTON);
+    EXPECT_EQ(memcmp(r, &gPlazaSets[r->set], sizeof(*r)), 0);
+    for (u32 i = 0; i < NUM_STATS; i++)
+        EXPECT_EQ(GetMonData(lead, MON_DATA_HP_EV + i), r->ev[i]);
+    EXPECT(PlazaCheckOut());
+    EXPECT_EQ(GetMonData(lead, MON_DATA_SPECIES), SPECIES_TORCHIC);
+    EXPECT_EQ(GetMonEVCount(lead), 0);
+    FreeAllOverworldWindowBuffers();
+}
+
+TEST("Test area training desk stops at 252 in a stat and 510 in total")
+{
+    struct Pokemon *lead = &gParties[B_TRAINER_PLAYER][0];
+    struct Rental *r = OpenTraining(lead);
+
+    for (u32 stat = 0; stat < 2; stat++)
+    {
+        for (u32 i = 0; i < 64; i++)
+            PressRoomKey(DPAD_RIGHT);
+        EXPECT_EQ(r->ev[stat], MAX_PER_STAT_EVS);
+        PressRoomKey(DPAD_DOWN);
+    }
+    PressRoomKey(DPAD_RIGHT);
+    EXPECT_EQ(r->ev[STAT_DEF], 4);
+    PressRoomKey(DPAD_RIGHT);
+    EXPECT_EQ(r->ev[STAT_DEF], 4);
+    EXPECT_EQ(GetMonEVCount(lead), 508);
+    EXPECT(PlazaValid(r));
+    PressRoomKey(B_BUTTON);
+    PressRoomKey(B_BUTTON);
+    EXPECT(PlazaCheckOut());
+    EXPECT_EQ(GetMonEVCount(lead), 0);
     FreeAllOverworldWindowBuffers();
 }

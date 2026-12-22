@@ -196,7 +196,12 @@ u32 PlazaExhibitionAction(const u8 *payload, u8 *reply, u16 *replyLen);
 u32 PlazaFieldLead(const u8 *payload, u8 *reply, u16 *replyLen);
 u32 PlazaFieldStart(const u8 *payload, u8 *reply, u16 *replyLen);
 // The CPU pair a co-op match faces (matchId mod PLAZA_CPU_PAIRS), for tests.
+#if TESTING
 void PlazaFieldCpuPair(u32 index, u16 *species, const u16 **moves);
+#endif
+// E08, for the host's view: the state checks of FIELD_START and LINEUP, by themselves.
+bool32 PlazaFieldMatchReady(void);
+bool32 PlazaCourtReady(void);
 bool32 PlazaFieldBattle(void); // TRUE inside a field match's battle
 
 // The one battle start path, for the field and for automated scenarios: set the

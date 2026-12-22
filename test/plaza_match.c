@@ -1193,7 +1193,7 @@ TEST("Plaza match START takes looks 0 to 7 in byte 6 and refuses the rest and by
     EndPlaza();
 }
 
-TEST("Plaza battle co-op stays E04 under caps 219 until Sync 05 (provisional)")
+TEST("Plaza battle co-op from START has no native battle: no prompts, and FINISH ends it")
 {
     u8 p[PLAZA_LEGAL_SIZE] = {0};
 

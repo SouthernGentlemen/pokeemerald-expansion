@@ -168,7 +168,7 @@ bool32 PlazaValid(const struct Rental *r)
     return total <= MAX_TOTAL_EVS;
 }
 
-#if PLAZA_EXPORTS
+#if TESTING
 u32 PlazaItemCounter(u32 item)
 {
     return Counter(item);

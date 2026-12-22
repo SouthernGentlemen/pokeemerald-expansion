@@ -163,9 +163,11 @@ void ShowTrainerLookMenu(void)
     PreviewLook(task);
 }
 
+#undef tWindow
 #undef tLook
 #undef tPortrait
 #undef tModel
+#undef tBack
 
 // The test team goes into ordinary storage, Box 1, once per new game. Called
 // only from NewGameInitData, right after the storage reset, so emptied slots
@@ -184,112 +186,4 @@ void SeedTestPCBox(void)
         CreateRandomMonWithIVs(&mon, team[i], 50, MAX_PER_STAT_IVS);
         SetBoxMonAt(0, i, &mon.box);
     }
-}
-
-// Keep the draft in the task until START. B discards all edits, including reset.
-#define tStat data[1]
-#define tPartySlot data[2]
-#define tEVs data[3]
-
-static s32 TotalEVs(const s16 *evs)
-{
-    s32 total = 0;
-    for (u32 i = 0; i < NUM_STATS; i++)
-        total += evs[i];
-    return total;
-}
-
-bool32 ApplyTestEVs(struct Pokemon *mon, const s16 *evs)
-{
-    if (!IsMonValidForBattle(mon) || TotalEVs(evs) > MAX_TOTAL_EVS)
-        return FALSE;
-    for (u32 i = 0; i < NUM_STATS; i++)
-        if (evs[i] < 0 || evs[i] > MAX_PER_STAT_EVS)
-            return FALSE;
-
-    for (u32 i = 0; i < NUM_STATS; i++)
-        SetMonData(mon, MON_DATA_HP_EV + i, &evs[i]);
-    CalculateMonStats(mon);
-    return TRUE;
-}
-
-static void DrawEVEditor(struct Task *task)
-{
-    static const u8 *const stats[] =
-    {
-        COMPOUND_STRING("HP"), COMPOUND_STRING("Attack"), COMPOUND_STRING("Defense"),
-        COMPOUND_STRING("Speed"), COMPOUND_STRING("Sp. Atk"), COMPOUND_STRING("Sp. Def"),
-    };
-    u8 window = task->tWindow;
-    s16 *evs = &task->tEVs;
-    u8 text[32];
-    FillWindowPixelBuffer(window, PIXEL_FILL(1));
-    GetMonNickname(&gParties[B_TRAINER_PLAYER][task->tPartySlot], text);
-    PrintAt(window, 4, 0, text);
-    u8 *end = StringCopy(text, COMPOUND_STRING("EVs  "));
-    end = ConvertIntToDecimalStringN(end, TotalEVs(evs), STR_CONV_MODE_LEFT_ALIGN, 3);
-    StringCopy(end, COMPOUND_STRING(" / 510"));
-    PrintAt(window, 103, 0, text);
-
-    for (u32 i = 0; i < NUM_STATS; i++)
-    {
-        u8 y = 16 + i * 16;
-        if (i == task->tStat)
-            PrintAt(window, 3, y, COMPOUND_STRING("{RIGHT_ARROW}"));
-        PrintAt(window, 15, y, stats[i]);
-        ConvertIntToDecimalStringN(text, evs[i], STR_CONV_MODE_RIGHT_ALIGN, 3);
-        PrintAt(window, 74, y, text);
-        u32 width = (evs[i] * 80 + MAX_PER_STAT_EVS - 1) / MAX_PER_STAT_EVS;
-        FillWindowPixelRect(window, 3, 105, y + 6, 80, 4);
-        if (width)
-            FillWindowPixelRect(window, 2, 105, y + 6, width, 4);
-    }
-    PrintAt(window, 3, 112, COMPOUND_STRING("{DPAD_LEFTRIGHT} 1   L/R 4   {A_BUTTON} Max/Zero"));
-    PrintAt(window, 3, 128, COMPOUND_STRING("{SELECT_BUTTON} Reset   {START_BUTTON} Apply   {B_BUTTON} Cancel"));
-    CopyWindowToVram(window, COPYWIN_FULL);
-}
-
-static void Task_EditEVs(u8 taskId)
-{
-    struct Task *task = &gTasks[taskId];
-    s16 *evs = &task->tEVs;
-    s16 *value = &evs[task->tStat];
-    s32 cap = min(MAX_PER_STAT_EVS, MAX_TOTAL_EVS - TotalEVs(evs) + *value);
-
-    if (JOY_NEW(B_BUTTON | START_BUTTON))
-    {
-        gSpecialVar_Result = JOY_NEW(START_BUTTON) && ApplyTestEVs(&gParties[B_TRAINER_PLAYER][task->tPartySlot], evs);
-        ClearToTransparentAndRemoveWindow(task->tWindow);
-        DestroyTask(taskId);
-        ScriptContext_Enable();
-        return;
-    }
-    if (JOY_NEW(SELECT_BUTTON))
-        memset(evs, 0, NUM_STATS * sizeof(*evs));
-    else if (JOY_NEW(A_BUTTON))
-        *value = *value == cap ? 0 : cap;
-    else if (JOY_REPEAT(DPAD_UP))
-        task->tStat = (task->tStat + NUM_STATS - 1) % NUM_STATS;
-    else if (JOY_REPEAT(DPAD_DOWN))
-        task->tStat = (task->tStat + 1) % NUM_STATS;
-    else if (JOY_REPEAT(DPAD_LEFT | L_BUTTON))
-        *value = max(0, *value - (JOY_REPEAT(L_BUTTON) ? 4 : 1));
-    else if (JOY_REPEAT(DPAD_RIGHT | R_BUTTON))
-        *value = min(cap, *value + (JOY_REPEAT(R_BUTTON) ? 4 : 1));
-    else
-        return;
-    PlaySE(SE_SELECT);
-    DrawEVEditor(task);
-}
-
-void ShowTestEVEditor(void)
-{
-    struct Task *task = &gTasks[CreateTask(Task_EditEVs, 80)];
-    task->tWindow = CreateWindowFromRect(2, 0, 24, 18);
-    task->tPartySlot = gSpecialVar_0x8004;
-    struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][task->tPartySlot];
-    for (u32 i = 0; i < NUM_STATS; i++)
-        (&task->tEVs)[i] = GetMonData(mon, MON_DATA_HP_EV + i);
-    SetStandardWindowBorderStyle(task->tWindow, FALSE);
-    DrawEVEditor(task);
 }

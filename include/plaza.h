@@ -49,11 +49,13 @@ void PlazaGate(void);
 u32 PlazaLook(void);
 enum TrainerPicID PlazaPic(u32 look);
 
-#if PLAZA_EXPORTS
+#if TESTING
 // The rules PlazaValid applies, one at a time, for the catalog digest test.
 u32 PlazaItemCounter(u32 item);
 bool32 PlazaLegalMove(u32 set, u32 move);
+#endif
 
+#if PLAZA_EXPORTS
 // E05 engine hooks (src/plaza_battle.h). Engine files call them through
 // PLAZA_HOOK on an existing line, so the standalone cartridge keeps every
 // line number its asserts embed and compiles none of this.

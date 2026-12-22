@@ -64,6 +64,7 @@ static const struct PlazaCpuPair sCpuPairs[PLAZA_CPU_PAIRS] =
      {{MOVE_POWDER_SNOW, MOVE_WATER_GUN, MOVE_ENCORE, MOVE_GROWL}, {MOVE_POWDER_SNOW, MOVE_ICE_SHARD, MOVE_BITE, MOVE_LEER}}, sCpuName5},
 };
 
+#if TESTING
 void PlazaFieldCpuPair(u32 index, u16 *species, const u16 **moves)
 {
     const struct PlazaCpuPair *pair = &sCpuPairs[index % PLAZA_CPU_PAIRS];
@@ -72,6 +73,7 @@ void PlazaFieldCpuPair(u32 index, u16 *species, const u16 **moves)
     moves[0] = pair->moves[0];
     moves[1] = pair->moves[1];
 }
+#endif
 
 bool32 PlazaFieldBattle(void)
 {
@@ -218,6 +220,13 @@ static u32 FieldLead(u8 *record)
         return LeadValid(record) ? i : PARTY_SIZE;
     }
     return PARTY_SIZE;
+}
+
+bool32 PlazaFieldMatchReady(void)
+{
+    u8 record[PLAZA_LEAD_SIZE];
+
+    return FieldReady() && FieldLead(record) < PARTY_SIZE;
 }
 
 u32 PlazaFieldLead(const u8 *p, u8 *reply, u16 *replyLen)

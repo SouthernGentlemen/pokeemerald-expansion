@@ -138,6 +138,7 @@ STATIC_ASSERT(sizeof(struct HostCatalog) == 28, HostCatalogSize);
 STATIC_ASSERT(sizeof(struct HostCatalogField) == 16, HostCatalogFieldSize);
 STATIC_ASSERT(sizeof(struct HostCatalogTable) == 12, HostCatalogTableSize);
 
+#if TESTING
 // The value of a named field, or 0xFFFFFFFF when there is none.
 u32 HostCatalog_Field(const char *name)
 {
@@ -152,5 +153,6 @@ u32 HostCatalog_Field(const char *name)
     }
     return 0xFFFFFFFF;
 }
+#endif
 
 #endif // PLAZA_EXPORTS
