@@ -117,6 +117,8 @@ static void SetUpField(void)
     gSaveBlock1Ptr->location.mapNum = MAP_NUM(MAP_LITTLEROOT_TOWN);
     ZeroPlayerPartyMons();
     CreateMon(&PARTY[0], SPECIES_TREECKO, 5, 0, OTID_STRUCT_PLAYER_ID);
+    SetMonMoveSlot(&PARTY[0], MOVE_POUND, 0); // a lead without moves is not ready
+    CalculateMonStats(&PARTY[0]); // CreateMon leaves HP at 0
     CalculatePlayerPartyCount();
 }
 
@@ -235,6 +237,7 @@ TEST("Host field view reports free and ready exactly when the match commands and
     View();
     EXPECT_EQ(FLAGS, HOST_FIELD_LOADED | HOST_FIELD_DUEL_READY);
     ScriptContext_Init();
+    UnlockPlayerFieldControls(); // enabling the script locked them
     gPlayerAvatar.tileTransitionState = T_TILE_TRANSITION;
     View();
     EXPECT_EQ(FLAGS, HOST_FIELD_LOADED | HOST_FIELD_DUEL_READY);
@@ -353,6 +356,7 @@ TEST("Host rentals return the live edited build in two chunks that START accepts
     Court();
     gSaveBlock3Ptr->plaza.current.mons[4].nature = NATURE_ADAMANT;
     gSaveBlock3Ptr->plaza.dirty = TRUE;
+    HostInterface_Update(); // the session as it stands before the first command
     sBefore = gHostMailbox;
     for (u32 chunk = 0; chunk < 2; chunk++)
     {
