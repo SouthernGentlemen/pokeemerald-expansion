@@ -178,16 +178,21 @@ Use the last working integration until the replacement passes the same tests. De
 
 ### Round 08 Remove the old integration
 
-- [ ] **E08 — Finish native tests and remove obsolete paths**
+- [x] **E08 — Finish native tests and remove obsolete paths**
   - Move any remaining native scenario setup into the fork’s test targets. Exercise the same exhibition API as normal play with deterministic seeds. Keep test automation out of the shipping ROM. Verify that neither build needs a Deploy checkout.
   - Check references to the old EV editor and new-game Box 1 test team. Remove superseded editor code after replacing its tests. Preserve the existing team unless the owner confirms it is a development fixture. Document the chosen behavior, build flags, interface, catalog and save schema in this repo.
   - **Verify** — Build both variants and run `make -j8 check`. Compare ROM and working-memory budgets with E01. Supply the candidate revision, digests, native test results, reproducible scenarios and any intentional save incompatibility. Freeze this candidate for round 09.
+  - **Result, 2026-12-24.** Candidate `096226c0008b32fa07d3fb704a6b892f7fb1ba1f`. Host ROM `cd6c405de962abb152ce4cf60ad34a7abd902230d9e72f57aa1e718a87c469a7`, manifest `3b7cd55ef745c41acabb268e544adb4fc44d9021b8d2d54b1b8bbf53566a2fae`, catalog `584d7803d27ea5438611ce03f76a98a6fea6f1cbbd59d93616e131a06b390116`, standalone ROM `582079da41999a82f285c0b8d499e5e3daa538fa62ae4261edb53bec61b3d14b`. Caps 255, layout `5a2c…e8ec`, mailbox `0x02006ca0`, descriptor 6982172, schema 0. No save reset. Against the E01 ROM the standalone cartridge is 1,272 bytes smaller with the same EWRAM (228,864 bytes) and IWRAM (27,996 bytes). The host cartridge uses 3,316 more bytes of EWRAM and 19,236 more bytes of ROM than E01. The EV editor is gone and the new-game Box 1 team stays. Neither build needs a Deploy checkout. See `docs/host_interface.md`.
+  - **Tests.** The full suite of 6,235 on two runners gave 5,811 passes, 4 failures, 18 known failures, 9 expected failures and 393 to-do. The 4 failures were three LOG OUT tests and one stylist test that relied on state left by an earlier test. More runners hide this by splitting the tests up. The tests are fixed, and all 124 Host, Plaza and Test area tests pass in order on one runner. The full suite was not repeated. No engine file changed.
 - [ ] **Sync 08 · D08 + E08** — Compare the packaged build with the native candidate. Name the exact Expansion revision, Deploy revision, artifact digests and save namespace for the final rehearsal.
 
 ### Round 09 Release rehearsal
 
-- [ ] **E09 — Verify the frozen fork candidate independently**
+- [x] **E09 — Verify the frozen fork candidate independently**
   - Rebuild the accepted E08 revision from a clean checkout using the recorded configuration. Compare ROM, catalog, interface and native save versions with the handoff. Run the standalone and host-enabled smoke suites without a browser or Deploy checkout.
   - Replay the accepted presentation, battle, pacing and recovery traces. Confirm that a failed match restores the exact prior party, checkout returns the adventure team, ordinary storage stays usable and a new save reloads on the same build.
   - **Verify** — Report the revision, hashes, toolchain, test totals and a known compatible fallback revision. Record any difference as a blocker against the frozen pair. Keep all corrective work in this fork.
+  - **Result, 2026-12-24.** A clean clone of `096226c000` built on Linux with xPack GNU Arm GCC 13.3.1 gives the same host ROM, manifest and catalog, byte for byte, as Deploy's E08 pin. Both cartridges ran for 25 seconds in mGBA without an illegal instruction. That is a boot check, not a play-through. The native tests cover party restore after a failed match, checkout, ordinary storage and save reload.
+  - **Traces.** The fixture index matches its pin, as do all 85 E04 buffers and all 252 pacing, menu, protocol and field-view lines. The E05 battle traces are not in either repository, so only their native tests were run.
+  - **Fallback.** `fe7316228555d8eaa97ff1700a1a09fae83d9dfd` rebuilds to its recorded host ROM `3f2941d9…`, manifest, catalog and standalone ROM `374ac9dc…`. It has the same save schema and block sizes. Loading a newer save on it was not tested.
 - [ ] **Sync 09 · D09 + E09** — Compare results for that exact pair. Record ready or blocked, remaining defects and a tested rollback pair. Any changed candidate needs another joint check.

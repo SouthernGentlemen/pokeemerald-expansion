@@ -785,6 +785,12 @@ static bool32 NoStartMenu(void)
     return !StartMenu();
 }
 
+static bool32 OnLogOut(void)
+{
+    u32 cursor, n = StartMenu_TestRows(sRows, &cursor);
+    return n != 0 && StringCompare(sRows[cursor], COMPOUND_STRING("LOG OUT")) == 0;
+}
+
 static bool32 FieldFree(void)
 {
     return NoStartMenu() && !ArePlayerFieldControlsLocked();
@@ -1248,9 +1254,9 @@ UI_TEST("Host main menu: only the offered rows appear", "menu-partial", StartMai
 UI_TEST("Host main menu: without the offer the menu is native", "menu-native", StartMainMenu, 1,
     S_DO(HasNoSave), S_OFFER(HOST_OFFER_TITLE_GATE), S_UNTIL(MainMenu), S_DO(NativeNoSave), S_DO(NoExchange));
 
-// LOG OUT is the sixth of eight rows in the normal menu and the second at the court.
+// The menu keeps its cursor from the test before, so walk to the row by name.
 #define OPEN_LOG_OUT \
-    S_KEY(DPAD_DOWN), S_KEY(DPAD_DOWN), S_KEY(DPAD_DOWN), S_KEY(DPAD_DOWN), S_KEY(DPAD_DOWN), S_KEY(A_BUTTON), S_UNTIL(NoStartMenu)
+    S_MASH(DPAD_DOWN, OnLogOut), S_IDLE(2), S_KEY(A_BUTTON), S_UNTIL(NoStartMenu)
 
 UI_TEST("Host LOG OUT: saves, opens exchange 4 and DONE ok+RESET soft-resets", "logout-ok", StartNormalField, 1,
     S_OFFER(HOST_OFFER_ALL), S_DO(ShowStartMenu), S_UNTIL(StartMenu), S_DO(NormalLogOut), S_IDLE(4), OPEN_LOG_OUT,

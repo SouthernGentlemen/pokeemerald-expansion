@@ -2,7 +2,7 @@
 
 Agent-assisted work belongs in `SouthernGentlemen/pokeemerald-expansion`: `origin` is the fork and `upstream` is RHH. Check `git remote -v` before publishing. RHH requires human-authored contributions and reviewer communications; see its [AI policy](CONTRIBUTING.md#large-language-models-ai-policy).
 
-Web-build changes live in pokeemerald-deploy (`patch.js`). Work here only for engine changes meant as fork commits.
+Browser and server changes live in pokeemerald-deploy. Work here only for engine changes meant as fork commits. See [the host-enabled cartridge](docs/host_interface.md) for the interface between them.
 
 ## Save compatibility
 

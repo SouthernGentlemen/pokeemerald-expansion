@@ -60,6 +60,7 @@ TEST("Test area team starts in Box 1 of regular storage at level 50")
 TEST("Test area stylist uses available front and back pictures and restores walking models")
 {
     gSaveBlock2Ptr->playerGender = MALE;
+    gPlayerAvatar.gender = MALE; // the test before can leave Leaf's
     gSaveBlock3Ptr->alternateTrainerLook = FALSE;
     gSaveBlock3Ptr->trainerLook = OBJ_EVENT_GFX_STEVEN + 1;
     EXPECT_EQ(GetTrainerLookPic(TRUE), TRAINER_PIC_STEVEN);
